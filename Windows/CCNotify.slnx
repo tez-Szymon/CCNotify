@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="CCNotify.Core/CCNotify.Core.csproj" />
+  <Project Path="CCNotify/CCNotify.csproj" />
+  <Project Path="CCNotify.Core.Tests/CCNotify.Core.Tests.csproj" />
+</Solution>

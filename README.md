@@ -1,23 +1,50 @@
 # CCNotify
 
-CCNotify is a native macOS menu bar app that shows a clickable banner when a Claude Code session in Terminal.app needs attention. Clicking the banner selects the exact Terminal window and tab using its TTY.
+CCNotify is a native macOS and Windows tray app that shows a clickable banner when a Claude Code session needs attention. Clicking the banner returns you to the originating terminal.
 
 It can also deliver the same attention alerts to an iPhone through an installable web app. This route uses standards-based iOS Web Push, so neither the developer nor the user needs a paid Apple Developer account.
 
 ## Requirements
 
-- macOS 13 or newer
+- macOS 13 or newer, or Windows 10/11
 - Claude Code with hook support
-- System Terminal.app
+- Terminal.app on macOS, or a Windows console host
 - iOS 16.4 or newer for optional iPhone notifications
 
 ## Build and run
+
+### macOS
 
 ```bash
 chmod +x scripts/build-app.sh
 ./scripts/build-app.sh
 open dist/CCNotify.app
 ```
+
+### Windows
+
+From PowerShell with the .NET 8 SDK installed:
+
+```powershell
+dotnet run --project Windows/CCNotify/CCNotify.csproj
+```
+
+Use the tray icon to install the Claude Code hook and optionally enable launch at login. The Windows app supports Windows Terminal, PowerShell, Command Prompt, and other console hosts; it records the originating foreground window when the hook runs and restores it when the banner is clicked.
+
+To produce a self-contained installer and portable zip that do not require .NET on the destination PC, install [Inno Setup 6.3 or newer](https://jrsoftware.org/isinfo.php), then run:
+
+```powershell
+.\scripts\build-windows.ps1                 # x64
+.\scripts\build-windows.ps1 -Runtime win-arm64
+```
+
+The installer is written to `dist/CCNotify-0.1.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the Claude Code hook, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
+
+The portable archive must be extracted to a permanent location before installing its hook, because the hook stores the executable's absolute path.
+
+The `Windows installer` GitHub Actions workflow builds both architectures on version tags and can also be started manually. Its artifacts contain the installer and portable zip.
+
+The generated installer is unsigned. Before public distribution, Authenticode-sign `CCNotify.exe` and the finished Setup executable with a trusted code-signing certificate to avoid Microsoft Defender SmartScreen warnings.
 
 ## Build the DMG installer
 
@@ -46,6 +73,13 @@ The hook can also be managed from the command line:
 /Applications/CCNotify.app/Contents/MacOS/CCNotify --uninstall-hook
 ```
 
+On Windows, run the equivalent commands from the extracted app directory:
+
+```powershell
+.\CCNotify.exe --install-hook
+.\CCNotify.exe --uninstall-hook
+```
+
 CCNotify adds `permission_prompt` and `idle_prompt` handlers to `~/.claude/settings.json`. Existing settings and hooks are preserved. A backup is created as `settings.json.ccnotify-backup` before the first change.
 
 ## iPhone notifications
@@ -53,9 +87,9 @@ CCNotify adds `permission_prompt` and `idle_prompt` handlers to `~/.claude/setti
 1. Open the deployed CCNotify companion in Safari on the iPhone.
 2. Use **Share → Add to Home Screen**, then open it from the new icon.
 3. Choose **Enable notifications**. The companion displays a one-time code.
-4. On the Mac, open **CCNotify → Helper… → Mobile notifications**, enter the code, and choose **Pair iPhone**.
+4. On the desktop, open **CCNotify → Helper… → Mobile notifications**, enter the code, and choose **Pair Phone**.
 
-After pairing, CCNotify waits until the Mac has been idle for 15 seconds before forwarding an alert. This avoids buzzing the phone while you are already working at the Mac. The relay receives only the project name, generic event type, message, and timestamp—never a transcript, prompt, source file, or Claude credential.
+After pairing, CCNotify waits until the computer has been idle for 15 seconds before forwarding an alert. This avoids buzzing the phone while you are already at the computer. The relay receives only the project name, generic event type, message, and timestamp—never a transcript, prompt, source file, or Claude credential. On Windows, the relay token is protected with DPAPI for the current user.
 
 ## Web companion development
 
@@ -75,4 +109,5 @@ For production, configure `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `
 ```bash
 swift test
 swift build
+dotnet run --project Windows/CCNotify.Core.Tests/CCNotify.Core.Tests.csproj
 ```
