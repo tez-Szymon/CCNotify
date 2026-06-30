@@ -10,9 +10,9 @@ It can also deliver the same attention alerts to an iPhone through an installabl
 
 <img width="368" height="800" alt="obraz" src="https://github.com/user-attachments/assets/1bc82bfc-74e6-456c-98b4-a092c3e2c447" />
 
-<img width="1206" height="2622" alt="obraz" src="https://github.com/user-attachments/assets/9f4127f5-b2e0-4f54-b296-ec4b7ef3a6df" />
+<img width="368" height="800" alt="obraz" src="https://github.com/user-attachments/assets/9f4127f5-b2e0-4f54-b296-ec4b7ef3a6df" />
 
-<img width="1206" height="2622" alt="obraz" src="https://github.com/user-attachments/assets/d84431a6-141c-46ba-b1af-4e234c3d09eb" />
+<img width="368" height="800" alt="obraz" src="https://github.com/user-attachments/assets/d84431a6-141c-46ba-b1af-4e234c3d09eb" />
 
 
 ## Requirements
