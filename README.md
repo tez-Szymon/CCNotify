@@ -4,6 +4,17 @@ CCNotify is a native macOS and Windows tray app that shows a clickable banner wh
 
 It can also deliver the same attention alerts to an iPhone through an installable web app. This route uses standards-based iOS Web Push, so neither the developer nor the user needs a paid Apple Developer account.
 
+<img width="396" height="120" alt="SCR-20260630-odvo" src="https://github.com/user-attachments/assets/2ab0930d-0e71-4d00-861f-4e2799fd3d37" />
+
+<img width="620" height="684" alt="SCR-20260630-ocfw" src="https://github.com/user-attachments/assets/bb149b30-044e-4c86-9b33-d460bd752395" />
+
+<img width="368" height="800" alt="obraz" src="https://github.com/user-attachments/assets/1bc82bfc-74e6-456c-98b4-a092c3e2c447" />
+
+<img width="1206" height="2622" alt="obraz" src="https://github.com/user-attachments/assets/9f4127f5-b2e0-4f54-b296-ec4b7ef3a6df" />
+
+<img width="1206" height="2622" alt="obraz" src="https://github.com/user-attachments/assets/d84431a6-141c-46ba-b1af-4e234c3d09eb" />
+
+
 ## Requirements
 
 - macOS 13 or newer, or Windows 10/11
