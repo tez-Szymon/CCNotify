@@ -8,7 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let terminalController = TerminalController()
     private lazy var bannerController = BannerController(terminalController: terminalController)
     private let hookInstaller = HookInstaller()
+    private let mobileNotificationService = MobileNotificationService()
     private lazy var helperWindowController = HelperWindowController(
+        mobileNotificationService: mobileNotificationService,
         isHookInstalled: { [weak self] in self?.hookInstaller.isInstalled() ?? false },
         isLaunchAtLoginEnabled: { SMAppService.mainApp.status == .enabled },
         installHook: { [weak self] in self?.performInstallHook() ?? false },
@@ -39,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let event = HookEvent(propertyList: propertyList)
         else { return }
         bannerController.receive(event)
+        mobileNotificationService.handle(event)
     }
 
     private func configureStatusItem() {

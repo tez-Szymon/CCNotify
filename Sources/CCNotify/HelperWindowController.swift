@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class HelperWindowController: NSWindowController {
     init(
+        mobileNotificationService: MobileNotificationService,
         isHookInstalled: @escaping @MainActor () -> Bool,
         isLaunchAtLoginEnabled: @escaping @MainActor () -> Bool,
         installHook: @escaping @MainActor () -> Bool,
@@ -12,6 +13,7 @@ final class HelperWindowController: NSWindowController {
         showTestBanner: @escaping @MainActor () -> Void
     ) {
         let view = HelperView(
+            mobileNotificationService: mobileNotificationService,
             hookInstalled: isHookInstalled(),
             launchAtLoginEnabled: isLaunchAtLoginEnabled(),
             installHook: installHook,
@@ -41,8 +43,10 @@ final class HelperWindowController: NSWindowController {
 
 @MainActor
 private struct HelperView: View {
+    @ObservedObject var mobileNotificationService: MobileNotificationService
     @State private var hookInstalled: Bool
     @State private var launchAtLoginEnabled: Bool
+    @State private var pairingCode = ""
 
     let installHook: @MainActor () -> Bool
     let removeHook: @MainActor () -> Bool
@@ -50,6 +54,7 @@ private struct HelperView: View {
     let showTestBanner: @MainActor () -> Void
 
     init(
+        mobileNotificationService: MobileNotificationService,
         hookInstalled: Bool,
         launchAtLoginEnabled: Bool,
         installHook: @escaping @MainActor () -> Bool,
@@ -57,6 +62,7 @@ private struct HelperView: View {
         toggleLaunchAtLogin: @escaping @MainActor () -> Bool,
         showTestBanner: @escaping @MainActor () -> Void
     ) {
+        self.mobileNotificationService = mobileNotificationService
         _hookInstalled = State(initialValue: hookInstalled)
         _launchAtLoginEnabled = State(initialValue: launchAtLoginEnabled)
         self.installHook = installHook
@@ -70,6 +76,7 @@ private struct HelperView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 setupCard
+                mobileNotificationsCard
                 explanationCard
                 privacyCard
                 terminalCard
@@ -141,11 +148,71 @@ private struct HelperView: View {
         )
     }
 
+    private var mobileNotificationsCard: some View {
+        GroupBox("Mobile notifications") {
+            VStack(alignment: .leading, spacing: 12) {
+                statusRow(
+                    label: "iPhone companion",
+                    enabled: mobileNotificationService.isPaired,
+                    enabledText: "Paired",
+                    disabledText: "Not paired"
+                )
+
+                if mobileNotificationService.isPaired {
+                    Toggle(
+                        "Send after this Mac has been idle for 15 seconds",
+                        isOn: $mobileNotificationService.enabled
+                    )
+                    HStack {
+                        Button("Send Mobile Test") {
+                            Task { await mobileNotificationService.sendTest() }
+                        }
+                        .disabled(mobileNotificationService.isWorking)
+                        Button("Disconnect iPhone") {
+                            mobileNotificationService.unpair()
+                        }
+                    }
+                } else {
+                    Text("Open the CCNotify companion on your iPhone and enter its one-time pairing code here.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        TextField("ABCD 2345", text: $pairingCode)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(.body, design: .monospaced))
+                            .onChange(of: pairingCode) { value in
+                                pairingCode = String(
+                                    value.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(8)
+                                )
+                            }
+                        Button("Pair iPhone") {
+                            Task { await mobileNotificationService.pair(code: pairingCode) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(pairingCode.count != 8 || mobileNotificationService.isWorking)
+                    }
+                }
+
+                if let status = mobileNotificationService.statusMessage {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Relay: \(mobileNotificationService.relayURL.absoluteString)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+            }
+            .padding(.top, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var privacyCard: some View {
         infoCard(
             title: "Privacy",
             symbol: "hand.raised.fill",
-            text: "Everything stays on your Mac. CCNotify receives only the session identifier, project directory, notification type, notification message, and Terminal TTY. It does not read your Claude transcript, prompts, source files, or credentials."
+            text: "CCNotify never reads your Claude transcript, prompts, source files, or credentials. Mobile alerts send only a project name, generic event type, and timestamp through the encrypted relay. Push subscriptions are encrypted before storage, and the relay token stays in your Mac Keychain."
         )
     }
 
