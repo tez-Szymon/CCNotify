@@ -10,7 +10,8 @@ public sealed record HookEvent(
     string NotificationType,
     string Message,
     long TargetWindow,
-    DateTimeOffset ReceivedAt)
+    DateTimeOffset ReceivedAt,
+    bool FromWsl = false)
 {
     [JsonIgnore]
     public string ProjectName
@@ -32,7 +33,7 @@ public sealed record HookEvent(
         _ => "Claude Code needs attention"
     };
 
-    public static HookEvent? FromHookPayload(string json, long targetWindow)
+    public static HookEvent? FromHookPayload(string json, long targetWindow, bool fromWsl = false)
     {
         try
         {
@@ -58,7 +59,8 @@ public sealed record HookEvent(
                 type,
                 message,
                 targetWindow,
-                DateTimeOffset.UtcNow);
+                DateTimeOffset.UtcNow,
+                fromWsl);
         }
         catch (JsonException)
         {

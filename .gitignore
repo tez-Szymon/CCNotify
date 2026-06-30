@@ -3,3 +3,5 @@ dist/
 .DS_Store
 **/bin/
 **/obj/
+**/__pycache__/
+*.pyc

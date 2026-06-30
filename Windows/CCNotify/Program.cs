@@ -8,7 +8,7 @@ internal static class Program
     [STAThread]
     private static async Task<int> Main(string[] args)
     {
-        if (args.Contains("--hook")) return await HookCommand.RunAsync();
+        if (args.Contains("--hook")) return await HookCommand.RunAsync(args.Contains("--from-wsl"));
 
         var installer = new HookInstaller();
         if (args.Contains("--install-hook"))

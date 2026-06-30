@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# CCNotify WSL bridge — forwards a Claude Code Notification payload (read from
+# stdin) to the Windows CCNotify.exe via WSL interop. The Windows tray app then
+# shows the banner, restores the terminal window, applies the idle gate, and
+# relays to the phone. This script must never break the Claude Code session, so
+# it always exits 0 and stays silent unless CCNOTIFY_DEBUG=1.
+set -u
+
+resolve_exe() {
+  if [ -n "${CCNOTIFY_WINDOWS_EXE:-}" ]; then
+    printf '%s' "$CCNOTIFY_WINDOWS_EXE"
+    return
+  fi
+  local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/ccnotify/exe-path"
+  [ -f "$cfg" ] && head -n1 "$cfg"
+}
+
+log() {
+  [ "${CCNOTIFY_DEBUG:-0}" = "1" ] || return 0
+  local dir="${XDG_CACHE_HOME:-$HOME/.cache}/ccnotify"
+  mkdir -p "$dir" 2>/dev/null || return 0
+  printf '%s %s\n' "$(date -Is 2>/dev/null || true)" "$*" >> "$dir/hook.log" 2>/dev/null || true
+}
+
+payload="$(cat)"
+exe="$(resolve_exe)"
+
+if [ -z "$exe" ] || [ ! -f "$exe" ]; then
+  log "CCNotify.exe not found (resolved: '${exe:-}')"
+  exit 0
+fi
+
+# --from-wsl tells the Windows app to suppress the banner based on the currently
+# focused window's class (terminal -> hide, IDE/browser -> show) instead of the
+# captured target window, which is meaningless for events bridged from WSL.
+printf '%s' "$payload" | "$exe" --hook --from-wsl >/dev/null 2>&1
+log "forwarded ${#payload} bytes to $exe (rc=$?)"
+exit 0

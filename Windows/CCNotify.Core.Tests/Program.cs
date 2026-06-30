@@ -4,6 +4,7 @@ using CCNotify.Core;
 var tests = new (string Name, Action Run)[]
 {
     ("parses hook payload", ParseHookPayload),
+    ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
     ("install is idempotent", InstallIsIdempotent),
     ("uninstall preserves other hooks", UninstallPreservesOtherHooks)
@@ -22,6 +23,14 @@ static void ParseHookPayload()
     Assert(hookEvent!.SessionId == "abc", "session ID should match");
     Assert(hookEvent.ProjectName == "demo", "project should use the final path component");
     Assert(hookEvent.TargetWindow == 42, "window handle should be retained");
+}
+
+static void ParseWslFlag()
+{
+    var native = HookEvent.FromHookPayload("""{"session_id":"a","cwd":"C:\\x"}""", 1);
+    Assert(native is { FromWsl: false }, "events default to not-from-WSL");
+    var wsl = HookEvent.FromHookPayload("""{"session_id":"a","cwd":"/home/u/x"}""", 1, fromWsl: true);
+    Assert(wsl is { FromWsl: true }, "fromWsl flag should be retained");
 }
 
 static void InstallPreservesSettings()

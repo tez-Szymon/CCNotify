@@ -77,7 +77,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void Receive(HookEvent hookEvent)
     {
-        if (hookEvent.TargetWindow != 0 && NativeMethods.GetForegroundWindow() == (nint)hookEvent.TargetWindow) return;
+        // Suppress the banner while the user is already at the relevant terminal. For WSL events the
+        // captured TargetWindow is whatever happened to be focused, so we instead check whether the
+        // *currently* focused window is a terminal/console: looking at the terminal -> no banner,
+        // switched to an IDE/browser -> banner. Native events keep the original TargetWindow check.
+        var foreground = NativeMethods.GetForegroundWindow();
+        var suppress = hookEvent.FromWsl
+            ? NativeMethods.IsTerminalWindow(foreground)
+            : hookEvent.TargetWindow != 0 && foreground == (nint)hookEvent.TargetWindow;
+        if (suppress) return;
         var retained = queue.Where(item => item.SessionId != hookEvent.SessionId).ToArray();
         queue.Clear();
         foreach (var item in retained) queue.Enqueue(item);
