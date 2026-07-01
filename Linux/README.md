@@ -1,5 +1,9 @@
 # CCNotify on WSL
 
+> Current Windows installers configure WSL automatically and the Windows app also
+> provides a **Configure WSL** action. The scripts in this directory are retained
+> as a manual fallback for older installations and are not needed in normal use.
+
 Run Claude Code inside WSL and still get the native Windows CCNotify banner,
 terminal refocus, idle gating, and iPhone relay — without duplicating any of
 that logic on Linux.

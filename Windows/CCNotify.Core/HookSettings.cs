@@ -1,24 +1,38 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 
 namespace CCNotify.Core;
 
 public static class HookSettings
 {
     public const string Marker = "ccnotify-windows";
+    public const string WslMarker = "ccnotify-wsl";
     private static readonly string[] Matchers = ["permission_prompt", "idle_prompt"];
 
     public static bool IsInstalled(string? json)
+        => IsInstalled(json, Marker);
+
+    public static bool IsWslInstalled(string? json)
+        => IsInstalled(json, WslMarker);
+
+    private static bool IsInstalled(string? json, string marker)
     {
         var root = ParseRoot(json, throwOnInvalid: false);
         var groups = root?["hooks"]?["Notification"] as JsonArray;
         return groups is not null && Matchers.All(matcher => groups
             .OfType<JsonObject>()
             .Any(group => group["matcher"]?.GetValue<string>() == matcher &&
-                          (group["hooks"] as JsonArray)?.OfType<JsonObject>().Any(IsOurs) == true));
+                          (group["hooks"] as JsonArray)?.OfType<JsonObject>().Any(handler => IsOurs(handler, marker)) == true));
     }
 
     public static string Install(string? json, string executablePath)
+        => Install(json, executablePath, Marker, fromWsl: false);
+
+    public static string InstallWsl(string? json, string executablePath)
+        => Install(json, executablePath, WslMarker, fromWsl: true);
+
+    private static string Install(string? json, string executablePath, string marker, bool fromWsl)
     {
         var root = ParseRoot(json, throwOnInvalid: true)!;
         var hooks = root["hooks"] as JsonObject ?? new JsonObject();
@@ -38,13 +52,21 @@ public static class HookSettings
 
             var handlers = group["hooks"] as JsonArray ?? new JsonArray();
             group["hooks"] = handlers;
-            if (!handlers.OfType<JsonObject>().Any(IsOurs)) handlers.Add(CreateHandler(executablePath));
+            foreach (var old in handlers.OfType<JsonObject>().Where(handler => IsOurs(handler, marker)).ToList())
+                handlers.Remove(old);
+            handlers.Add(CreateHandler(executablePath, marker, fromWsl));
         }
 
         return root.ToJsonString(JsonOptions);
     }
 
     public static string Uninstall(string? json)
+        => Uninstall(json, Marker);
+
+    public static string UninstallWsl(string? json)
+        => Uninstall(json, WslMarker);
+
+    private static string Uninstall(string? json, string marker)
     {
         var root = ParseRoot(json, throwOnInvalid: true)!;
         if (root["hooks"] is not JsonObject hooks || hooks["Notification"] is not JsonArray groups)
@@ -53,7 +75,7 @@ public static class HookSettings
         foreach (var group in groups.OfType<JsonObject>().ToList())
         {
             if (group["hooks"] is not JsonArray handlers) continue;
-            foreach (var handler in handlers.OfType<JsonObject>().Where(IsOurs).ToList()) handlers.Remove(handler);
+            foreach (var handler in handlers.OfType<JsonObject>().Where(handler => IsOurs(handler, marker)).ToList()) handlers.Remove(handler);
             if (handlers.Count == 0) groups.Remove(group);
         }
         if (groups.Count == 0) hooks.Remove("Notification");
@@ -75,16 +97,27 @@ public static class HookSettings
         }
     }
 
-    private static JsonObject CreateHandler(string executablePath) => new()
+    private static JsonObject CreateHandler(string executablePath, string marker, bool fromWsl)
     {
-        ["type"] = "command",
-        ["command"] = executablePath,
-        ["args"] = new JsonArray("--hook", "--source", Marker),
-        ["timeout"] = 5
+        var args = new JsonArray("--hook");
+        if (fromWsl) args.Add("--from-wsl");
+        args.Add("--source");
+        args.Add(marker);
+        return new JsonObject
+        {
+            ["type"] = "command",
+            ["command"] = executablePath,
+            ["args"] = args,
+            ["timeout"] = 5
+        };
+    }
+
+    private static bool IsOurs(JsonObject handler, string marker) =>
+        handler["args"] is JsonArray args && args.Any(value => value?.GetValue<string>() == marker);
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver()
     };
-
-    private static bool IsOurs(JsonObject handler) =>
-        handler["args"] is JsonArray args && args.Any(value => value?.GetValue<string>() == Marker);
-
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 }

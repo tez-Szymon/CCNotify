@@ -7,7 +7,9 @@ var tests = new (string Name, Action Run)[]
     ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
     ("install is idempotent", InstallIsIdempotent),
-    ("uninstall preserves other hooks", UninstallPreservesOtherHooks)
+    ("uninstall preserves other hooks", UninstallPreservesOtherHooks),
+    ("installs direct WSL hook", InstallWslHook),
+    ("WSL repair updates executable path", WslRepairUpdatesPath)
 };
 
 foreach (var test in tests)
@@ -59,6 +61,25 @@ static void UninstallPreservesOtherHooks()
     var removed = HookSettings.Uninstall(installed);
     Assert(!HookSettings.IsInstalled(removed), "CCNotify handlers should be removed");
     Assert(removed.Contains("other.exe", StringComparison.Ordinal), "unrelated handler should remain");
+}
+
+static void InstallWslHook()
+{
+    var installed = HookSettings.InstallWsl(null, "/mnt/c/Program Files/CCNotify/CCNotify.exe");
+    var root = JsonNode.Parse(installed)!;
+    Assert(HookSettings.IsWslInstalled(installed), "both WSL handlers should be present");
+    var handler = root["hooks"]!["Notification"]![0]!["hooks"]![0]!;
+    Assert(handler["command"]!.GetValue<string>().EndsWith("CCNotify.exe"), "WSL hook should call the Windows executable directly");
+    Assert(handler["args"]!.AsArray().Any(value => value!.GetValue<string>() == "--from-wsl"), "WSL hook should mark forwarded events");
+    Assert(!HookSettings.IsWslInstalled(HookSettings.UninstallWsl(installed)), "WSL uninstall should remove its handlers");
+}
+
+static void WslRepairUpdatesPath()
+{
+    var old = HookSettings.InstallWsl(null, "/mnt/c/old/CCNotify.exe");
+    var repaired = HookSettings.InstallWsl(old, "/mnt/c/new/CCNotify.exe");
+    Assert(!repaired.Contains("/mnt/c/old", StringComparison.Ordinal), "repair should remove the stale path");
+    Assert(repaired.Contains("/mnt/c/new", StringComparison.Ordinal), "repair should store the current path");
 }
 
 static void Assert(bool condition, string message)
