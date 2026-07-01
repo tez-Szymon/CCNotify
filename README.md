@@ -114,7 +114,9 @@ CCNotify releases.
 
 ## iPhone notifications
 
-1. Open the deployed CCNotify companion in Safari on the iPhone.
+The web companion is available at [ccnotify.pl](https://ccnotify.pl). This is the canonical production address. [ccnotify.cloud](https://ccnotify.cloud) is an additional domain and should redirect to the canonical address.
+
+1. Open [ccnotify.pl](https://ccnotify.pl) in Safari on the iPhone.
 2. Use **Share → Add to Home Screen**, then open it from the new icon.
 3. Choose **Enable notifications**. The companion displays a one-time code.
 4. On the desktop, open **CCNotify → Helper… → Mobile notifications**, enter the code, and choose **Pair Phone**.
@@ -124,6 +126,7 @@ After pairing, CCNotify waits until the computer has been idle for 15 seconds be
 ## Web companion development
 
 The companion and relay live in `web/` and are designed for Vercel with an Upstash Redis integration.
+Production desktop clients use `https://ccnotify.pl` as the relay base URL.
 
 ```bash
 cd web
