@@ -51,9 +51,13 @@ To produce a self-contained installer and portable zip that do not require .NET 
 
 The installer is written to `dist/CCNotify-0.2.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the Claude Code hook, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
 
+Release workflow artifacts contain only the self-contained installer to avoid
+shipping a second copy of the bundled .NET runtime. Local builds still create the
+portable zip unless `-SkipPortable` is passed.
+
 The portable archive must be extracted to a permanent location before installing its hook, because the hook stores the executable's absolute path.
 
-The `Windows installer` GitHub Actions workflow builds both architectures on version tags and can also be started manually. Its artifacts contain the installer and portable zip.
+The `Windows installer` GitHub Actions workflow builds both architectures on version tags and can also be started manually. Its release artifacts contain the installers only.
 
 The generated installer is unsigned. Before public distribution, Authenticode-sign `CCNotify.exe` and the finished Setup executable with a trusted code-signing certificate to avoid Microsoft Defender SmartScreen warnings.
 
