@@ -5,17 +5,20 @@ namespace CCNotify.Windows;
 internal sealed class HelperForm : Form
 {
     private readonly HookInstaller hookInstaller;
+    private readonly WslHookInstaller wslHookInstaller;
     private readonly MobileNotificationService mobile;
     private readonly Action<HookEvent> showBanner;
     private readonly Label hookStatus = new() { AutoSize = true };
     private readonly Label startupStatus = new() { AutoSize = true };
+    private readonly Label wslStatus = new() { AutoSize = true };
     private readonly Label mobileStatus = new() { AutoSize = true };
     private readonly TextBox pairingCode = new() { Width = 140, CharacterCasing = CharacterCasing.Upper, MaxLength = 9 };
     private readonly CheckBox mobileEnabled = new() { Text = "Send after this PC has been idle for 15 seconds", AutoSize = true };
 
-    internal HelperForm(HookInstaller hookInstaller, MobileNotificationService mobile, Action<HookEvent> showBanner)
+    internal HelperForm(HookInstaller hookInstaller, WslHookInstaller wslHookInstaller, MobileNotificationService mobile, Action<HookEvent> showBanner)
     {
         this.hookInstaller = hookInstaller;
+        this.wslHookInstaller = wslHookInstaller;
         this.mobile = mobile;
         this.showBanner = showBanner;
         Text = "CCNotify Helper";
@@ -42,18 +45,22 @@ internal sealed class HelperForm : Form
             "CCNotify records the foreground terminal window when the hook fires. Clicking its banner restores that exact Windows Terminal, PowerShell, or console window when Windows allows foreground activation."));
         Controls.Add(content);
         RefreshStatus();
+        _ = RefreshWslStatusAsync();
     }
 
     private Control SetupPanel()
     {
-        var panel = Section("Setup", 150);
+        var panel = Section("Setup", 205);
         hookStatus.Location = new Point(16, 34);
         startupStatus.Location = new Point(16, 60);
         var install = Button("Install / Repair Hook", 16, 92, () => Run(() => hookInstaller.Install(Environment.ProcessPath!)));
         var remove = Button("Remove Hook", 174, 92, () => Run(hookInstaller.Uninstall));
         var startup = Button("Toggle Launch at Login", 285, 92, () => Run(() => StartupManager.SetEnabled(!StartupManager.IsEnabled)));
         var test = Button("Show Test Banner", 446, 92, ShowTest);
-        panel.Controls.AddRange([hookStatus, startupStatus, install, remove, startup, test]);
+        wslStatus.Location = new Point(16, 132);
+        wslStatus.Text = "WSL: Checking…";
+        var configureWsl = Button("Configure WSL", 16, 158, ConfigureWslAsync);
+        panel.Controls.AddRange([hookStatus, startupStatus, install, remove, startup, test, wslStatus, configureWsl]);
         return panel;
     }
 
@@ -119,6 +126,35 @@ internal sealed class HelperForm : Form
         startupStatus.Text = $"Launch at login: {(StartupManager.IsEnabled ? "Enabled" : "Disabled")}";
         if (!keepMobileMessage) mobileStatus.Text = $"Phone companion: {(mobile.IsPaired ? "Paired" : "Not paired")}";
         mobileEnabled.Checked = mobile.Enabled;
+    }
+
+    private async Task ConfigureWslAsync()
+    {
+        wslStatus.Text = "WSL: Configuring…";
+        try
+        {
+            var result = await wslHookInstaller.InstallAsync(Environment.ProcessPath!);
+            wslStatus.Text = result.Describe("Configured");
+            if (!result.IsSuccess)
+                MessageBox.Show(this, wslStatus.Text, "CCNotify", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        catch (Exception error)
+        {
+            wslStatus.Text = "WSL: Configuration failed";
+            MessageBox.Show(this, error.Message, "CCNotify", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private async Task RefreshWslStatusAsync()
+    {
+        try
+        {
+            var distributions = await wslHookInstaller.GetDistributionsAsync();
+            wslStatus.Text = distributions.Count == 0
+                ? "WSL: No installed distributions found"
+                : $"WSL: {distributions.Count} distribution(s) available";
+        }
+        catch { wslStatus.Text = "WSL: Not available"; }
     }
 
     private void ShowTest() => showBanner(new HookEvent(

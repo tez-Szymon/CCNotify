@@ -8,6 +8,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 {
     private readonly NotifyIcon trayIcon;
     private readonly HookInstaller hookInstaller = new();
+    private readonly WslHookInstaller wslHookInstaller = new();
     private readonly MobileNotificationService mobileNotifications = new();
     private readonly CancellationTokenSource cancellation = new();
     private readonly Control dispatcher = new();
@@ -36,6 +37,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Install Hook", null, (_, _) => RunSafely(() => hookInstaller.Install(Environment.ProcessPath!)));
         menu.Items.Add("Remove Hook", null, (_, _) => RunSafely(hookInstaller.Uninstall));
+        menu.Items.Add("Configure WSL", null, async (_, _) => await ConfigureWslAsync());
         menu.Items.Add("Show Test Banner", null, (_, _) => Receive(TestEvent()));
         menu.Items.Add(new ToolStripSeparator());
         var startup = new ToolStripMenuItem("Launch at Login") { Checked = StartupManager.IsEnabled };
@@ -107,7 +109,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (helper is null || helper.IsDisposed)
         {
-            helper = new HelperForm(hookInstaller, mobileNotifications, Receive);
+            helper = new HelperForm(hookInstaller, wslHookInstaller, mobileNotifications, Receive);
             helper.FormClosed += (_, _) => { helper = null; RefreshMenu(); };
         }
         helper.Show();
@@ -118,6 +120,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         try { action(); RefreshMenu(); }
         catch (Exception error) { MessageBox.Show(error.Message, "CCNotify", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private async Task ConfigureWslAsync()
+    {
+        try
+        {
+            var result = await wslHookInstaller.InstallAsync(Environment.ProcessPath!);
+            MessageBox.Show(result.Describe("Configured"), "CCNotify", MessageBoxButtons.OK,
+                result.IsSuccess ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(error.Message, "CCNotify", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private static HookEvent TestEvent() => new(

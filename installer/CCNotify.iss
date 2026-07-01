@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 
 #ifndef AppRuntime
@@ -45,6 +45,7 @@ RestartApplications=no
 [Tasks]
 Name: "startup"; Description: "Start CCNotify when I sign in"; GroupDescription: "Additional options:"; Flags: checkedonce
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional options:"; Flags: unchecked
+Name: "wsl"; Description: "Configure CCNotify for installed WSL distributions"; GroupDescription: "Additional options:"; Flags: checkedonce
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -59,7 +60,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\CCNotify.exe"; Parameters: "--install-hook"; StatusMsg: "Connecting CCNotify to Claude Code..."; Flags: runhidden waituntilterminated
+Filename: "{app}\CCNotify.exe"; Parameters: "--install-wsl-hooks"; StatusMsg: "Configuring CCNotify in WSL..."; Flags: runhidden waituntilterminated; Tasks: wsl
 Filename: "{app}\CCNotify.exe"; Parameters: "--background"; WorkingDir: "{app}"; Description: "Launch CCNotify"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{app}\CCNotify.exe"; Parameters: "--uninstall-hook"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveClaudeHook"
+Filename: "{app}\CCNotify.exe"; Parameters: "--uninstall-wsl-hooks"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveWslHooks"

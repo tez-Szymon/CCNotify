@@ -49,7 +49,7 @@ To produce a self-contained installer and portable zip that do not require .NET 
 .\scripts\build-windows.ps1 -Runtime win-arm64
 ```
 
-The installer is written to `dist/CCNotify-0.1.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the Claude Code hook, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
+The installer is written to `dist/CCNotify-0.2.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the Claude Code hook, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
 
 The portable archive must be extracted to a permanent location before installing its hook, because the hook stores the executable's absolute path.
 
@@ -95,20 +95,18 @@ CCNotify adds `permission_prompt` and `idle_prompt` handlers to `~/.claude/setti
 
 ## WSL (Claude Code inside WSL)
 
-If you run Claude Code inside WSL, install the bridge so its hook forwards to the
-Windows CCNotify app you already have. The Windows app shows the banner, refocuses
-the terminal window, applies the idle gate, and relays to the phone — nothing is
-reimplemented on Linux.
+The Windows installer can configure all installed WSL distributions automatically.
+Leave **Configure CCNotify for installed WSL distributions** selected in the setup
+wizard. You can also configure WSL later from **Helper…** or the tray menu.
 
-```bash
-cd Linux
-./install.sh                 # auto-detects CCNotify.exe; or pass --exe <path>
-./install.sh status
-./install.sh test
-```
+The hook in each distribution calls the Windows `CCNotify.exe` directly through
+WSL interop. No Python dependency or manually launched Linux script is required.
+Existing Claude Code settings and hooks are preserved, and uninstalling CCNotify
+removes only its own WSL handlers.
 
-Requires the Windows CCNotify app installed and running, WSL interop (default), and
-`python3`. See `Linux/README.md` for details.
+This requires an existing WSL distribution with interop enabled (the default).
+The scripts under `Linux/` remain available only as a manual fallback for older
+CCNotify releases.
 
 ## iPhone notifications
 
