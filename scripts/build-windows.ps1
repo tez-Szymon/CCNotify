@@ -2,7 +2,8 @@ param(
     [ValidateSet("win-x64", "win-arm64")]
     [string]$Runtime = "win-x64",
     [string]$Configuration = "Release",
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [switch]$SkipPortable
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,14 +27,17 @@ dotnet publish $projectPath `
     -r $Runtime `
     --self-contained true `
     -p:PublishSingleFile=true `
+    -p:EnableCompressionInSingleFile=true `
     -p:DebugType=None `
     -p:DebugSymbols=false `
     -o $output
 
-$archive = Join-Path $root "dist/CCNotify-$Runtime.zip"
-if (Test-Path $archive) { Remove-Item $archive }
-Compress-Archive -Path (Join-Path $output "*") -DestinationPath $archive
-Write-Host "Built $archive"
+if (-not $SkipPortable) {
+    $archive = Join-Path $root "dist/CCNotify-$Runtime.zip"
+    if (Test-Path $archive) { Remove-Item $archive }
+    Compress-Archive -Path (Join-Path $output "*") -DestinationPath $archive
+    Write-Host "Built $archive"
+}
 
 if (-not $SkipInstaller) {
     $isccCommand = Get-Command ISCC.exe -ErrorAction SilentlyContinue
