@@ -25,3 +25,5 @@ The relay test defaults to `http://localhost:3001`. Set `CCNOTIFY_TEST_URL` to v
 ## Deployment
 
 The production deployment uses Vercel and the official Upstash Redis integration. Run `npm run sync:vercel-env` after linking a Vercel project to copy VAPID and encryption values from `.env.local` to Preview and Production. Secret values are never printed.
+
+The canonical production domain is [ccnotify.pl](https://ccnotify.pl). The additional [ccnotify.cloud](https://ccnotify.cloud) domain should redirect to `https://ccnotify.pl`; desktop clients also use the canonical domain as their relay base URL. Keep both domains assigned to the same Vercel project and configure the redirect at the platform level.

@@ -4,9 +4,20 @@ import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://ccnotify.pl"),
   title: "CCNotify — Claude Code alerts",
   description: "Private iPhone notifications when Claude Code needs attention.",
   applicationName: "CCNotify",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "CCNotify",
+    title: "CCNotify — Claude Code alerts",
+    description: "Private iPhone notifications when Claude Code needs attention.",
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

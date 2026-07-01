@@ -6,7 +6,7 @@ namespace CCNotify.Windows;
 
 internal sealed class MobileNotificationService : IDisposable
 {
-    private static readonly Uri RelayUri = new("https://ccnotify-mobile.vercel.app");
+    private static readonly Uri RelayUri = new("https://ccnotify.pl");
     private readonly HttpClient client = new() { BaseAddress = RelayUri, Timeout = TimeSpan.FromSeconds(12) };
     private readonly AppSettings settings = AppSettings.Load();
 
