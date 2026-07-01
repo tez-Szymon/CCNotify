@@ -9,10 +9,10 @@ internal static class HookCommand
 {
     internal const string PipeName = "CCNotify-Hook-8A7D2F5C";
 
-    internal static async Task<int> RunAsync()
+    internal static async Task<int> RunAsync(bool fromWsl = false)
     {
         var payload = await Console.In.ReadToEndAsync();
-        var hookEvent = HookEvent.FromHookPayload(payload, NativeMethods.GetForegroundWindow());
+        var hookEvent = HookEvent.FromHookPayload(payload, NativeMethods.GetForegroundWindow(), fromWsl);
         if (hookEvent is null) return 0;
 
         if (await SendAsync(hookEvent, 250)) return 0;

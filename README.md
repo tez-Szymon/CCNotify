@@ -93,6 +93,23 @@ On Windows, run the equivalent commands from the extracted app directory:
 
 CCNotify adds `permission_prompt` and `idle_prompt` handlers to `~/.claude/settings.json`. Existing settings and hooks are preserved. A backup is created as `settings.json.ccnotify-backup` before the first change.
 
+## WSL (Claude Code inside WSL)
+
+If you run Claude Code inside WSL, install the bridge so its hook forwards to the
+Windows CCNotify app you already have. The Windows app shows the banner, refocuses
+the terminal window, applies the idle gate, and relays to the phone — nothing is
+reimplemented on Linux.
+
+```bash
+cd Linux
+./install.sh                 # auto-detects CCNotify.exe; or pass --exe <path>
+./install.sh status
+./install.sh test
+```
+
+Requires the Windows CCNotify app installed and running, WSL interop (default), and
+`python3`. See `Linux/README.md` for details.
+
 ## iPhone notifications
 
 1. Open the deployed CCNotify companion in Safari on the iPhone.
@@ -121,4 +138,5 @@ For production, configure `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `
 swift test
 swift build
 dotnet run --project Windows/CCNotify.Core.Tests/CCNotify.Core.Tests.csproj
+python3 -m unittest discover -s Linux/tests -p 'test_*.py'   # WSL bridge
 ```

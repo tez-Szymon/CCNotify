@@ -62,7 +62,9 @@ internal sealed class BannerForm : Form
 
     private void OpenTerminal()
     {
-        var window = (nint)HookEvent.TargetWindow;
+        // For WSL events the captured TargetWindow is whatever was focused when the hook fired (not
+        // the WSL terminal), so fall back to the most recent terminal window instead.
+        var window = HookEvent.FromWsl ? NativeMethods.FindTerminalWindow() : (nint)HookEvent.TargetWindow;
         if (window != 0 && NativeMethods.IsWindow(window))
         {
             if (NativeMethods.IsIconic(window)) NativeMethods.ShowWindow(window, NativeMethods.Restore);
