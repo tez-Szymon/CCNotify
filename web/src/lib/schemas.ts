@@ -22,6 +22,7 @@ export const pairingTestSchema = z.object({
 });
 
 export const notificationSchema = z.object({
+  id: z.string().uuid(),
   projectName: z.string().min(1).max(100),
   eventType: z.enum(["permission_prompt", "idle_prompt", "unknown"]),
   message: z.string().min(1).max(240),
@@ -30,3 +31,4 @@ export const notificationSchema = z.object({
 
 export type PushSubscriptionRecord = z.infer<typeof pushSubscriptionSchema>;
 export type NotificationPayload = z.infer<typeof notificationSchema>;
+export type ActiveAlert = NotificationPayload;

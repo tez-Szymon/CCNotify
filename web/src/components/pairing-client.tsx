@@ -15,7 +15,17 @@ type Phase =
 type PairingState = {
   code: string;
   pairingId: string;
+  viewerToken: string;
   expiresAt: string;
+};
+
+type PairedCredentials = { channelId: string; viewerToken: string };
+type ActiveAlert = {
+  id: string;
+  projectName: string;
+  eventType: "permission_prompt" | "idle_prompt" | "unknown";
+  message: string;
+  timestamp: string;
 };
 
 const STORAGE_KEY = "ccnotify-pairing";
@@ -48,6 +58,9 @@ async function readError(response: Response) {
 export function PairingClient() {
   const [phase, setPhase] = useState<Phase>("checking");
   const [pairing, setPairing] = useState<PairingState | null>(null);
+  const [credentials, setCredentials] = useState<PairedCredentials | null>(null);
+  const [alerts, setAlerts] = useState<ActiveAlert[]>([]);
+  const [alertsLoading, setAlertsLoading] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -81,14 +94,22 @@ export function PairingClient() {
       if (Notification.permission === "granted") {
         const registration = await navigator.serviceWorker.getRegistration();
         const subscription = await registration?.pushManager.getSubscription();
-        const wasPaired = window.localStorage.getItem(PAIRED_STORAGE_KEY) === "true";
-        if (subscription && (wasPaired || !stored)) {
-          // The subscription itself is durable evidence that notifications are
-          // enabled. This also repairs state for users paired before the marker
-          // below was introduced.
-          window.localStorage.setItem(PAIRED_STORAGE_KEY, "true");
-          if (!cancelled) setPhase("paired");
-          return;
+        const pairedValue = window.localStorage.getItem(PAIRED_STORAGE_KEY);
+        if (subscription && pairedValue) {
+          try {
+            const paired = JSON.parse(pairedValue) as PairedCredentials;
+            if (paired.channelId && paired.viewerToken) {
+              if (!cancelled) {
+                setCredentials(paired);
+                setPhase("paired");
+              }
+              return;
+            }
+          } catch {
+            // Legacy pairings did not include inbox credentials.
+          }
+          window.localStorage.removeItem(PAIRED_STORAGE_KEY);
+          setMessage("Pair this iPhone again to enable the notification inbox.");
         }
       }
 
@@ -113,10 +134,12 @@ export function PairingClient() {
         { cache: "no-store" },
       );
       if (!response.ok) return;
-      const payload = (await response.json()) as { status: string };
-      if (payload.status === "paired") {
+      const payload = (await response.json()) as { status: string; channelId?: string };
+      if (payload.status === "paired" && payload.channelId) {
+        const paired = { channelId: payload.channelId, viewerToken: pairing.viewerToken };
         window.localStorage.removeItem(STORAGE_KEY);
-        window.localStorage.setItem(PAIRED_STORAGE_KEY, "true");
+        window.localStorage.setItem(PAIRED_STORAGE_KEY, JSON.stringify(paired));
+        setCredentials(paired);
         setPhase("paired");
       } else if (payload.status === "expired") {
         window.localStorage.removeItem(STORAGE_KEY);
@@ -130,6 +153,48 @@ export function PairingClient() {
     const timer = window.setInterval(() => void checkStatus(), 3000);
     return () => window.clearInterval(timer);
   }, [pairing, phase]);
+
+  useEffect(() => {
+    if (phase !== "paired" || !credentials) return;
+    let cancelled = false;
+
+    const loadAlerts = async () => {
+      setAlertsLoading(true);
+      const response = await fetch(`/api/channels/${credentials.channelId}/alerts`, {
+        cache: "no-store",
+        headers: { authorization: `Bearer ${credentials.viewerToken}` },
+      });
+      if (response.status === 401) {
+        window.localStorage.removeItem(PAIRED_STORAGE_KEY);
+        if (!cancelled) {
+          setCredentials(null);
+          setMessage("Pair this iPhone again to access its notification inbox.");
+          setPhase("ready");
+        }
+        return;
+      }
+      if (!response.ok) return;
+      const payload = (await response.json()) as { alerts: ActiveAlert[] };
+      if (cancelled) return;
+      setAlerts(payload.alerts);
+      setAlertsLoading(false);
+
+      const registration = await navigator.serviceWorker.getRegistration();
+      const activeIds = new Set(payload.alerts.map((alert) => alert.id));
+      const notifications = await registration?.getNotifications();
+      notifications?.forEach((notification) => {
+        const alertId = notification.data?.alertId as string | undefined;
+        if (alertId && !activeIds.has(alertId)) notification.close();
+      });
+    };
+
+    void loadAlerts();
+    const timer = window.setInterval(() => void loadAlerts(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [credentials, phase]);
 
   const enableNotifications = useCallback(async () => {
     setPhase("enabling");
@@ -247,7 +312,7 @@ export function PairingClient() {
         <div className="step-content">
           <span className="step-number">3</span>
           <h2>Enter this code on your Mac</h2>
-          <p>Open CCNotify → Helper → Mobile notifications, then enter:</p>
+          <p>Open CCNotify → Settings → Mobile notifications, then enter:</p>
           <div className="pairing-code" aria-label={`Pairing code ${pairing.code}`}>
             {pairing.code.slice(0, 4)} <span>{pairing.code.slice(4)}</span>
           </div>
@@ -265,13 +330,42 @@ export function PairingClient() {
       )}
 
       {phase === "paired" && (
-        <div className="step-content centered">
-          <div className="success-icon">✓</div>
-          <h2>Your Mac is paired</h2>
-          <p>
-            You can close this app. Notifications will arrive even when
-            CCNotify is not open.
-          </p>
+        <div className="step-content inbox-content">
+          <div className="inbox-heading">
+            <div>
+              <p className="eyebrow">Live inbox</p>
+              <h2>Active notifications</h2>
+            </div>
+            <span className="alert-count">{alerts.length}</span>
+          </div>
+          {alertsLoading && alerts.length === 0 ? (
+            <div className="inbox-empty"><span className="loader" />Checking your Mac…</div>
+          ) : alerts.length === 0 ? (
+            <div className="inbox-empty">
+              <div className="success-icon">✓</div>
+              <strong>All caught up</strong>
+              <span>New Claude Code alerts will appear here.</span>
+            </div>
+          ) : (
+            <div className="alert-list">
+              {alerts.map((alert) => (
+                <article className="alert-item" key={alert.id}>
+                  <span className={`alert-symbol ${alert.eventType}`}>
+                    {alert.eventType === "permission_prompt" ? "!" : "›"}
+                  </span>
+                  <div>
+                    <div className="alert-meta">
+                      <strong>{alert.projectName}</strong>
+                      <time dateTime={alert.timestamp}>
+                        {new Date(alert.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </time>
+                    </div>
+                    <p>{alert.message}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

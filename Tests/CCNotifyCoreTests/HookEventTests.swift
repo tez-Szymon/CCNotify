@@ -36,3 +36,24 @@ import Testing
     #expect(decoded.tty == original.tty)
     #expect(abs(decoded.receivedAt.timeIntervalSince(original.receivedAt)) < 0.001)
 }
+
+@Test func decodesPermissionRequestWithCommandDetails() throws {
+    let payload = try #require("""
+    {
+      "session_id": "session-456",
+      "cwd": "/Users/me/Project",
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "npm run build",
+        "description": "Build the project"
+      }
+    }
+    """.data(using: .utf8))
+
+    let event = try #require(HookEvent(hookPayload: payload, tty: "/dev/ttys002"))
+    #expect(event.isPermissionRequest)
+    #expect(event.toolName == "Bash")
+    #expect(event.message == "Claude wants to run a command")
+    #expect(event.toolDetails == "npm run build")
+}

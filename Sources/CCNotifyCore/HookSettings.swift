@@ -14,12 +14,34 @@ public enum HookSettingsError: LocalizedError {
 public enum HookSettings {
     public static let marker = "ccnotify"
 
-    public static func installing(in data: Data?, executablePath: String) throws -> Data {
+    public static func installing(
+        in data: Data?,
+        executablePath: String,
+        permissionActionsEnabled: Bool = false
+    ) throws -> Data {
         var root = try rootObject(from: data)
         var hooks = root["hooks"] as? [String: Any] ?? [:]
         var notificationGroups = hooks["Notification"] as? [[String: Any]] ?? []
 
-        for matcher in ["permission_prompt", "idle_prompt"] {
+        // Keep exactly one CCNotify permission mode: either the original
+        // notification-only banner or the synchronous actionable request.
+        notificationGroups = notificationGroups.compactMap { original in
+            guard original["matcher"] as? String == "permission_prompt" else { return original }
+            var group = original
+            let handlers = (group["hooks"] as? [[String: Any]] ?? []).filter { !isCCNotifyHandler($0) }
+            if !permissionActionsEnabled {
+                group["hooks"] = handlers + [handler(executablePath: executablePath)]
+                return group
+            }
+            guard !handlers.isEmpty else { return nil }
+            group["hooks"] = handlers
+            return group
+        }
+
+        let notificationMatchers = permissionActionsEnabled
+            ? ["idle_prompt"]
+            : ["permission_prompt", "idle_prompt"]
+        for matcher in notificationMatchers {
             if let index = notificationGroups.firstIndex(where: { $0["matcher"] as? String == matcher }) {
                 var group = notificationGroups[index]
                 var handlers = group["hooks"] as? [[String: Any]] ?? []
@@ -37,6 +59,25 @@ public enum HookSettings {
         }
 
         hooks["Notification"] = notificationGroups
+        var permissionGroups = (hooks["PermissionRequest"] as? [[String: Any]] ?? []).compactMap {
+            original -> [String: Any]? in
+            var group = original
+            let handlers = (group["hooks"] as? [[String: Any]] ?? []).filter { !isCCNotifyHandler($0) }
+            guard !handlers.isEmpty else { return nil }
+            group["hooks"] = handlers
+            return group
+        }
+        if permissionActionsEnabled {
+            permissionGroups.append([
+                "matcher": ".*",
+                "hooks": [permissionHandler(executablePath: executablePath)]
+            ])
+        }
+        if permissionGroups.isEmpty {
+            hooks.removeValue(forKey: "PermissionRequest")
+        } else {
+            hooks["PermissionRequest"] = permissionGroups
+        }
         root["hooks"] = hooks
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
@@ -47,19 +88,21 @@ public enum HookSettings {
             return try serialize(root)
         }
 
-        let groups = hooks["Notification"] as? [[String: Any]] ?? []
-        let cleanedGroups = groups.compactMap { original -> [String: Any]? in
-            var group = original
-            let handlers = (group["hooks"] as? [[String: Any]] ?? []).filter { !isCCNotifyHandler($0) }
-            guard !handlers.isEmpty else { return nil }
-            group["hooks"] = handlers
-            return group
-        }
+        for eventName in ["Notification", "PermissionRequest"] {
+            let groups = hooks[eventName] as? [[String: Any]] ?? []
+            let cleanedGroups = groups.compactMap { original -> [String: Any]? in
+                var group = original
+                let handlers = (group["hooks"] as? [[String: Any]] ?? []).filter { !isCCNotifyHandler($0) }
+                guard !handlers.isEmpty else { return nil }
+                group["hooks"] = handlers
+                return group
+            }
 
-        if cleanedGroups.isEmpty {
-            hooks.removeValue(forKey: "Notification")
-        } else {
-            hooks["Notification"] = cleanedGroups
+            if cleanedGroups.isEmpty {
+                hooks.removeValue(forKey: eventName)
+            } else {
+                hooks[eventName] = cleanedGroups
+            }
         }
 
         if hooks.isEmpty {
@@ -76,20 +119,35 @@ public enum HookSettings {
             let object = try? JSONSerialization.jsonObject(with: data),
             let root = object as? [String: Any],
             let hooks = root["hooks"] as? [String: Any],
-            let groups = hooks["Notification"] as? [[String: Any]]
+            let notificationGroups = hooks["Notification"] as? [[String: Any]]
         else {
             return false
         }
 
-        let installedMatchers = Set(groups.compactMap { group -> String? in
+        let idleInstalled = notificationGroups.contains { group in
             guard
                 let matcher = group["matcher"] as? String,
                 let handlers = group["hooks"] as? [[String: Any]],
                 handlers.contains(where: isCCNotifyHandler)
-            else { return nil }
-            return matcher
-        })
-        return installedMatchers.isSuperset(of: ["permission_prompt", "idle_prompt"])
+            else { return false }
+            return matcher == "idle_prompt"
+        }
+        return idleInstalled
+    }
+
+    public static func permissionActionsEnabled(in data: Data?) -> Bool {
+        guard
+            let data,
+            let object = try? JSONSerialization.jsonObject(with: data),
+            let root = object as? [String: Any],
+            let hooks = root["hooks"] as? [String: Any],
+            let groups = hooks["PermissionRequest"] as? [[String: Any]]
+        else { return false }
+
+        return groups.contains { group in
+            guard let handlers = group["hooks"] as? [[String: Any]] else { return false }
+            return handlers.contains(where: isCCNotifyHandler)
+        }
     }
 
     private static func rootObject(from data: Data?) throws -> [String: Any] {
@@ -107,6 +165,16 @@ public enum HookSettings {
             "command": executablePath,
             "args": ["--hook", "--source", marker],
             "timeout": 5
+        ]
+    }
+
+    private static func permissionHandler(executablePath: String) -> [String: Any] {
+        [
+            "type": "command",
+            "command": executablePath,
+            "args": ["--hook", "--source", marker],
+            "timeout": 600,
+            "statusMessage": "Waiting for approval in CCNotify…"
         ]
     }
 

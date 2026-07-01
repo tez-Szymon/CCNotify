@@ -27,7 +27,8 @@ export async function sendPush(
             ? "Claude needs permission"
             : "Claude is waiting for you",
         body: `${payload.projectName} — ${payload.message}`,
-        tag: `ccnotify-${payload.projectName}`,
+        tag: `ccnotify-${payload.id}`,
+        alertId: payload.id,
         url: "/",
       }
     : {

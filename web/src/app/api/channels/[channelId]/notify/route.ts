@@ -4,6 +4,7 @@ import { allowRequest } from "@/lib/rate-limit";
 import { notificationSchema } from "@/lib/schemas";
 import { tokensMatch } from "@/lib/crypto";
 import { sendPush } from "@/lib/web-push";
+import { addActiveAlert, deleteActiveAlerts } from "@/lib/alerts";
 
 export const runtime = "nodejs";
 
@@ -32,6 +33,8 @@ export async function POST(
   }
 
   try {
+    const active = await addActiveAlert(channelId, parsed.data);
+    if (!active) return NextResponse.json({ sent: false, resolved: true });
     await sendPush(channel.subscription, parsed.data);
     return NextResponse.json({ sent: true });
   } catch (error) {
@@ -40,6 +43,7 @@ export async function POST(
         ? Number(error.statusCode)
         : 500;
     if (statusCode === 404 || statusCode === 410) {
+      await deleteActiveAlerts(channelId);
       await deleteChannel(channelId);
       return NextResponse.json({ error: "The iPhone subscription has expired." }, { status: 410 });
     }

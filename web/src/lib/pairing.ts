@@ -9,6 +9,7 @@ const PAIRING_TTL = 600;
 export type PairingRecord = {
   subscription: PushSubscriptionRecord;
   createdAt: string;
+  viewerTokenHash: string;
 };
 
 export type ChannelRecord = PairingRecord & { tokenHash: string };
@@ -19,6 +20,7 @@ function pairingCode() {
 
 export async function startPairing(subscription: PushSubscriptionRecord) {
   const pairingId = randomUUID();
+  const viewerToken = randomToken();
   let code: string | null = null;
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const candidate = pairingCode();
@@ -33,7 +35,11 @@ export async function startPairing(subscription: PushSubscriptionRecord) {
   }
   if (!code) throw new Error("Unable to reserve a pairing code");
 
-  const record: PairingRecord = { subscription, createdAt: new Date().toISOString() };
+  const record: PairingRecord = {
+    subscription,
+    createdAt: new Date().toISOString(),
+    viewerTokenHash: tokenHash(viewerToken),
+  };
   await Promise.all([
     storeSet(`pairing:${pairingId}`, encryptJSON(record), { expiresIn: PAIRING_TTL }),
     storeSet(`pairing-status:${pairingId}`, "pending", { expiresIn: PAIRING_TTL }),
@@ -42,6 +48,7 @@ export async function startPairing(subscription: PushSubscriptionRecord) {
   return {
     code,
     pairingId,
+    viewerToken,
     expiresAt: new Date(Date.now() + PAIRING_TTL * 1000).toISOString(),
   };
 }
@@ -58,13 +65,17 @@ export async function completePairing(code: string) {
   const channel: ChannelRecord = { ...record, tokenHash: tokenHash(token) };
 
   await storeSet(`channel:${channelId}`, encryptJSON(channel));
-  await storeSet(`pairing-status:${pairingId}`, "paired", { expiresIn: 3600 });
+  await storeSet(`pairing-status:${pairingId}`, { status: "paired", channelId }, { expiresIn: 3600 });
   await storeDelete(`pairing-code:${code}`, `pairing:${pairingId}`);
   return { channelId, token };
 }
 
 export async function pairingStatus(pairingId: string) {
-  return (await storeGet<string>(`pairing-status:${pairingId}`)) ?? "expired";
+  const value = await storeGet<string | { status: string; channelId?: string }>(
+    `pairing-status:${pairingId}`,
+  );
+  if (!value) return { status: "expired" };
+  return typeof value === "string" ? { status: value } : value;
 }
 
 export async function pendingSubscription(pairingId: string) {

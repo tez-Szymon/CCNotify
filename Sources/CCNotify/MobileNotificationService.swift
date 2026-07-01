@@ -15,6 +15,7 @@ final class MobileNotificationService: ObservableObject {
 
     private let defaults: UserDefaults
     private let session: URLSession
+    private var pendingTasks: [UUID: Task<Void, Never>] = [:]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -64,6 +65,8 @@ final class MobileNotificationService: ObservableObject {
     }
 
     func unpair() {
+        pendingTasks.values.forEach { $0.cancel() }
+        pendingTasks.removeAll()
         KeychainStore.removeToken()
         defaults.removeObject(forKey: Keys.channelID)
         isPaired = false
@@ -81,6 +84,7 @@ final class MobileNotificationService: ObservableObject {
 
         do {
             try await send(
+                id: UUID(),
                 projectName: "CCNotify",
                 eventType: "unknown",
                 message: "Mobile notifications are working.",
@@ -95,14 +99,25 @@ final class MobileNotificationService: ObservableObject {
     func handle(_ event: HookEvent) {
         guard enabled, credentials != nil else { return }
 
-        Task { [weak self] in
+        pendingTasks[event.id]?.cancel()
+        pendingTasks[event.id] = Task { [weak self] in
             guard let self else { return }
+            defer { self.pendingTasks[event.id] = nil }
             let remaining = max(0, idleThreshold - MacIdleDetector.idleSeconds())
             if remaining > 0 {
                 try? await Task.sleep(for: .seconds(remaining))
             }
             guard !Task.isCancelled, MacIdleDetector.idleSeconds() >= idleThreshold else { return }
             await send(event)
+        }
+    }
+
+    func resolve(_ event: HookEvent) {
+        pendingTasks[event.id]?.cancel()
+        pendingTasks[event.id] = nil
+        guard let credentials else { return }
+        Task { [weak self] in
+            await self?.resolveRemote(eventID: event.id, credentials: credentials)
         }
     }
 
@@ -120,6 +135,7 @@ final class MobileNotificationService: ObservableObject {
 
         do {
             try await send(
+                id: event.id,
                 projectName: event.projectName,
                 eventType: event.notificationType,
                 message: message,
@@ -132,12 +148,14 @@ final class MobileNotificationService: ObservableObject {
     }
 
     private func send(
+        id: UUID,
         projectName: String,
         eventType: String,
         message: String,
         credentials: Credentials
     ) async throws {
         let payload = NotificationRequest(
+            id: id,
             projectName: String(projectName.prefix(100)),
             eventType: ["permission_prompt", "idle_prompt"].contains(eventType) ? eventType : "unknown",
             message: message,
@@ -149,6 +167,16 @@ final class MobileNotificationService: ObservableObject {
             payload: data,
             token: credentials.token
         )
+    }
+
+    private func resolveRemote(eventID: UUID, credentials: Credentials) async {
+        var request = URLRequest(
+            url: relayURL.appending(path: "/api/channels/\(credentials.channelID)/alerts/\(eventID.uuidString.lowercased())")
+        )
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "authorization")
+        request.setValue("no-store", forHTTPHeaderField: "cache-control")
+        _ = try? await session.data(for: request)
     }
 
     private func post<Response: Decodable>(
@@ -207,6 +235,7 @@ private struct SendResponse: Decodable { let sent: Bool }
 private struct ErrorResponse: Decodable { let error: String }
 
 private struct NotificationRequest: Encodable {
+    let id: UUID
     let projectName: String
     let eventType: String
     let message: String

@@ -6,24 +6,28 @@ final class HelperWindowController: NSWindowController {
     init(
         mobileNotificationService: MobileNotificationService,
         isHookInstalled: @escaping @MainActor () -> Bool,
+        permissionActionsEnabled: @escaping @MainActor () -> Bool,
         isLaunchAtLoginEnabled: @escaping @MainActor () -> Bool,
         installHook: @escaping @MainActor () -> Bool,
         removeHook: @escaping @MainActor () -> Bool,
         toggleLaunchAtLogin: @escaping @MainActor () -> Bool,
+        setPermissionActionsEnabled: @escaping @MainActor (Bool) -> Bool,
         showTestBanner: @escaping @MainActor () -> Void
     ) {
         let view = HelperView(
             mobileNotificationService: mobileNotificationService,
             hookInstalled: isHookInstalled(),
+            permissionActionsEnabled: permissionActionsEnabled(),
             launchAtLoginEnabled: isLaunchAtLoginEnabled(),
             installHook: installHook,
             removeHook: removeHook,
             toggleLaunchAtLogin: toggleLaunchAtLogin,
+            setPermissionActionsEnabled: setPermissionActionsEnabled,
             showTestBanner: showTestBanner
         )
         let hostingController = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: hostingController)
-        window.title = "CCNotify Helper"
+        window.title = "CCNotify Settings"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.setContentSize(NSSize(width: 620, height: 650))
         window.minSize = NSSize(width: 560, height: 560)
@@ -45,29 +49,35 @@ final class HelperWindowController: NSWindowController {
 private struct HelperView: View {
     @ObservedObject var mobileNotificationService: MobileNotificationService
     @State private var hookInstalled: Bool
+    @State private var permissionActionsEnabled: Bool
     @State private var launchAtLoginEnabled: Bool
     @State private var pairingCode = ""
 
     let installHook: @MainActor () -> Bool
     let removeHook: @MainActor () -> Bool
     let toggleLaunchAtLogin: @MainActor () -> Bool
+    let setPermissionActionsEnabled: @MainActor (Bool) -> Bool
     let showTestBanner: @MainActor () -> Void
 
     init(
         mobileNotificationService: MobileNotificationService,
         hookInstalled: Bool,
+        permissionActionsEnabled: Bool,
         launchAtLoginEnabled: Bool,
         installHook: @escaping @MainActor () -> Bool,
         removeHook: @escaping @MainActor () -> Bool,
         toggleLaunchAtLogin: @escaping @MainActor () -> Bool,
+        setPermissionActionsEnabled: @escaping @MainActor (Bool) -> Bool,
         showTestBanner: @escaping @MainActor () -> Void
     ) {
         self.mobileNotificationService = mobileNotificationService
         _hookInstalled = State(initialValue: hookInstalled)
+        _permissionActionsEnabled = State(initialValue: permissionActionsEnabled)
         _launchAtLoginEnabled = State(initialValue: launchAtLoginEnabled)
         self.installHook = installHook
         self.removeHook = removeHook
         self.toggleLaunchAtLogin = toggleLaunchAtLogin
+        self.setPermissionActionsEnabled = setPermissionActionsEnabled
         self.showTestBanner = showTestBanner
     }
 
@@ -93,7 +103,7 @@ private struct HelperView: View {
                 .resizable()
                 .frame(width: 64, height: 64)
             VStack(alignment: .leading, spacing: 4) {
-                Text("CCNotify Helper")
+                Text("CCNotify Settings")
                     .font(.title2.weight(.semibold))
                 Text("Everything you need to connect Claude Code safely.")
                     .foregroundStyle(.secondary)
@@ -124,7 +134,10 @@ private struct HelperView: View {
                     .buttonStyle(.borderedProminent)
 
                     Button("Remove Hook") {
-                        if removeHook() { hookInstalled = false }
+                        if removeHook() {
+                            hookInstalled = false
+                            permissionActionsEnabled = false
+                        }
                     }
                     .disabled(!hookInstalled)
 
@@ -132,6 +145,22 @@ private struct HelperView: View {
                         launchAtLoginEnabled = toggleLaunchAtLogin()
                     }
                 }
+
+                Toggle("Allow or deny Claude Code requests from banners", isOn: Binding(
+                    get: { permissionActionsEnabled },
+                    set: { requestedValue in
+                        permissionActionsEnabled = setPermissionActionsEnabled(requestedValue)
+                        hookInstalled = true
+                    }
+                ))
+                .disabled(!hookInstalled)
+
+                Text(permissionActionsEnabled
+                    ? "Permission prompts are handled by CCNotify. Open Terminal hands the decision back to Claude Code."
+                    : "Permission prompts remain in Claude Code; CCNotify only notifies you and opens the terminal.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Button("Show Test Banner") { showTestBanner() }
             }
@@ -144,7 +173,7 @@ private struct HelperView: View {
         infoCard(
             title: "What are Claude Code hooks?",
             symbol: "link",
-            text: "Hooks are local commands that Claude Code runs when specific events occur. CCNotify installs two notification hooks: one when Claude needs permission and one when Claude has finished and is waiting for your next prompt. Existing Claude Code settings and hooks are preserved."
+            text: "Hooks are local commands that Claude Code runs when specific events occur. CCNotify can either notify you about permission prompts or let you answer them directly from a banner. It also notifies you when Claude has finished and is waiting for your next prompt. Existing Claude Code settings and hooks are preserved."
         )
     }
 

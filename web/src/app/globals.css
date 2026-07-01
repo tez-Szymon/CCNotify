@@ -131,6 +131,22 @@ h2 { margin: 0; font-size: 23px; letter-spacing: -.025em; }
 .loader { width: 34px; height: 34px; margin-bottom: 18px; border-radius: 50%; border: 3px solid rgba(255,255,255,.12); border-top-color: var(--orange); animation: spin .75s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.inbox-content { padding-top: 20px; }
+.inbox-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.inbox-heading .eyebrow { margin-bottom: 5px; }
+.alert-count { min-width: 32px; height: 32px; padding: 0 10px; display: grid; place-items: center; border-radius: 999px; color: #101820; background: var(--orange); font: 750 13px/1 var(--font-geist-mono), ui-monospace; }
+.inbox-empty { min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); text-align: center; }
+.inbox-empty .success-icon, .inbox-empty .loader { margin-bottom: 6px; }
+.inbox-empty strong { color: var(--ink); font-size: 18px; }
+.alert-list { display: flex; flex-direction: column; gap: 10px; }
+.alert-item { display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.035); }
+.alert-symbol { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; color: var(--orange-soft); background: rgba(255,146,24,.12); font: 800 16px/1 var(--font-geist-mono), ui-monospace; }
+.alert-symbol.idle_prompt { color: #80bfff; background: rgba(62,145,255,.12); }
+.alert-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.alert-meta strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alert-meta time { flex: 0 0 auto; color: #718197; font: 500 11px/1 var(--font-geist-mono), ui-monospace; }
+.alert-item p { margin: 5px 0 0; font-size: 13px; line-height: 1.4; }
+
 footer { width: min(100%, 560px); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 9px; margin-top: auto; padding-top: 30px; color: #6f7e90; font-size: 11px; text-align: center; }
 .footer-dot { width: 3px; height: 3px; border-radius: 50%; background: #566579; }
 
