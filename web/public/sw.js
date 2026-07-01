@@ -20,7 +20,7 @@ self.addEventListener("push", (event) => {
       badge: "/badge-96.png",
       tag: payload.tag,
       renotify: true,
-      data: { url: payload.url },
+      data: { url: payload.url, alertId: payload.alertId },
     }),
   );
 });

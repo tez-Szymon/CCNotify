@@ -9,6 +9,40 @@ enum HookCommand {
             exit(EXIT_SUCCESS)
         }
 
+        if event.isPermissionRequest {
+            runPermissionRequest(event)
+        }
+
+        deliver(event)
+        exit(EXIT_SUCCESS)
+    }
+
+    private static func runPermissionRequest(_ event: HookEvent) -> Never {
+        let waiter = PermissionDecisionWaiter(requestID: event.id)
+        waiter.start()
+        deliver(event)
+
+        guard let decision = waiter.wait(timeout: 590), decision != "fallback" else {
+            // No output means Claude Code falls back to its native permission prompt.
+            exit(EXIT_SUCCESS)
+        }
+
+        let payload: [String: Any] = [
+            "hookSpecificOutput": [
+                "hookEventName": "PermissionRequest",
+                "decision": decision == "allow"
+                    ? ["behavior": "allow"]
+                    : ["behavior": "deny", "message": "Denied by the user in CCNotify"]
+            ]
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload),
+           let output = String(data: data, encoding: .utf8) {
+            print(output)
+        }
+        exit(EXIT_SUCCESS)
+    }
+
+    private static func deliver(_ event: HookEvent) {
         let bundleIdentifier = Bundle.main.bundleIdentifier ?? "pl.ccnotify.app"
         let appIsRunning = NSRunningApplication
             .runningApplications(withBundleIdentifier: bundleIdentifier)
@@ -25,7 +59,6 @@ enum HookCommand {
             userInfo: event.propertyList,
             deliverImmediately: true
         )
-        exit(EXIT_SUCCESS)
     }
 
     private static func launchContainingApplication() {
@@ -44,5 +77,37 @@ enum HookCommand {
         process.standardError = FileHandle.nullDevice
         try? process.run()
         process.waitUntilExit()
+    }
+}
+
+private final class PermissionDecisionWaiter: NSObject {
+    private let requestID: UUID
+    private var decision: String?
+
+    init(requestID: UUID) {
+        self.requestID = requestID
+    }
+
+    func start() {
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(receive(_:)),
+            name: .ccNotifyPermissionDecision,
+            object: requestID.uuidString,
+            suspensionBehavior: .deliverImmediately
+        )
+    }
+
+    func wait(timeout: TimeInterval) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while decision == nil && Date() < deadline {
+            RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.25)))
+        }
+        DistributedNotificationCenter.default().removeObserver(self)
+        return decision
+    }
+
+    @objc private func receive(_ notification: Notification) {
+        decision = notification.userInfo?["decision"] as? String
     }
 }

@@ -1,6 +1,6 @@
 # CCNotify
 
-CCNotify is a native macOS and Windows tray app that shows a clickable banner when a Claude Code session needs attention. Clicking the banner returns you to the originating terminal.
+CCNotify is a native macOS and Windows tray app that shows a clickable banner when a Claude Code session needs attention. Clicking the banner returns you to the originating terminal. On macOS, permission banners also show what Claude wants to do and let you allow or deny the action directly.
 
 It can also deliver the same attention alerts to an iPhone through an installable web app. This route uses standards-based iOS Web Push, so neither the developer nor the user needs a paid Apple Developer account.
 
@@ -77,7 +77,7 @@ From the bell icon in the menu bar:
 1. Choose **Install Hook**.
 2. Optionally enable **Launch at Login**.
 3. Choose **Show Test Banner** to verify the UI.
-4. Open **Helper…** for an explanation of hooks, privacy, Terminal permissions, and setup actions.
+4. Open **Settings…** to configure actionable permission banners, hooks, mobile notifications, and launch behavior.
 
 The first real notification may cause macOS to ask whether CCNotify can control Terminal. Allow it so clicking a banner can select the correct tab.
 
@@ -95,13 +95,13 @@ On Windows, run the equivalent commands from the extracted app directory:
 .\CCNotify.exe --uninstall-hook
 ```
 
-CCNotify adds `permission_prompt` and `idle_prompt` handlers to `~/.claude/settings.json`. Existing settings and hooks are preserved. A backup is created as `settings.json.ccnotify-backup` before the first change.
+On macOS, CCNotify adds `permission_prompt` and `idle_prompt` notification handlers to `~/.claude/settings.json`. In **Settings…**, you can optionally enable actionable permission banners; this replaces the permission notification with a synchronous `PermissionRequest` handler so requests can be allowed or denied from CCNotify. On Windows, CCNotify currently uses notification handlers only. Existing settings and hooks are preserved. A backup is created as `settings.json.ccnotify-backup` before the first change.
 
 ## WSL (Claude Code inside WSL)
 
 The Windows installer can configure all installed WSL distributions automatically.
 Leave **Configure CCNotify for installed WSL distributions** selected in the setup
-wizard. You can also configure WSL later from **Helper…** or the tray menu.
+wizard. You can also configure WSL later from **Settings…** or the tray menu.
 
 The hook in each distribution calls the Windows `CCNotify.exe` directly through
 WSL interop. No Python dependency or manually launched Linux script is required.
@@ -117,9 +117,11 @@ CCNotify releases.
 1. Open the deployed CCNotify companion in Safari on the iPhone.
 2. Use **Share → Add to Home Screen**, then open it from the new icon.
 3. Choose **Enable notifications**. The companion displays a one-time code.
-4. On the desktop, open **CCNotify → Helper… → Mobile notifications**, enter the code, and choose **Pair Phone**.
+4. On the desktop, open **CCNotify → Settings… → Mobile notifications**, enter the code, and choose **Pair Phone**.
 
 After pairing, CCNotify waits until the computer has been idle for 15 seconds before forwarding an alert. This avoids buzzing the phone while you are already at the computer. The relay receives only the project name, generic event type, message, and timestamp—never a transcript, prompt, source file, or Claude credential. On Windows, the relay token is protected with DPAPI for the current user.
+
+The iPhone companion also acts as an inbox for active alerts. It refreshes while open and removes an alert after its desktop banner is handled or the originating Terminal tab becomes active. Alert records expire automatically after 24 hours. Pairings created before the inbox feature must be paired once more so the PWA can receive its read-only inbox credential.
 
 ## Web companion development
 

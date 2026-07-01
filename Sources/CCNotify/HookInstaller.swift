@@ -14,7 +14,11 @@ struct HookInstaller {
         HookSettings.isInstalled(in: try? Data(contentsOf: settingsURL))
     }
 
-    func install(executablePath: String) throws {
+    func permissionActionsEnabled() -> Bool {
+        HookSettings.permissionActionsEnabled(in: try? Data(contentsOf: settingsURL))
+    }
+
+    func install(executablePath: String, permissionActionsEnabled: Bool = false) throws {
         let directory = settingsURL.deletingLastPathComponent()
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let existing = try? Data(contentsOf: settingsURL)
@@ -23,7 +27,11 @@ struct HookInstaller {
             try existing.write(to: backupURL, options: .atomic)
         }
 
-        let updated = try HookSettings.installing(in: existing, executablePath: executablePath)
+        let updated = try HookSettings.installing(
+            in: existing,
+            executablePath: executablePath,
+            permissionActionsEnabled: permissionActionsEnabled
+        )
         try updated.write(to: settingsURL, options: .atomic)
     }
 
