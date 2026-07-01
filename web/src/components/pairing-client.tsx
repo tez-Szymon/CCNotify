@@ -19,6 +19,7 @@ type PairingState = {
 };
 
 const STORAGE_KEY = "ccnotify-pairing";
+const PAIRED_STORAGE_KEY = "ccnotify-paired";
 
 function isStandalone() {
   const navigatorWithStandalone = navigator as Navigator & {
@@ -50,8 +51,14 @@ export function PairingClient() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    let cancelled = false;
+
+    const restoreState = async () => {
+      if (
+        !("Notification" in window) ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window)
+      ) {
         setPhase("unsupported");
         return;
       }
@@ -61,6 +68,7 @@ export function PairingClient() {
         try {
           const parsed = JSON.parse(stored) as PairingState;
           if (new Date(parsed.expiresAt) > new Date()) {
+            if (cancelled) return;
             setPairing(parsed);
             setPhase("pairing");
             return;
@@ -70,10 +78,30 @@ export function PairingClient() {
         }
       }
 
-      setPhase(isStandalone() ? "ready" : "needs-install");
-    }, 0);
+      if (Notification.permission === "granted") {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration?.pushManager.getSubscription();
+        const wasPaired = window.localStorage.getItem(PAIRED_STORAGE_KEY) === "true";
+        if (subscription && (wasPaired || !stored)) {
+          // The subscription itself is durable evidence that notifications are
+          // enabled. This also repairs state for users paired before the marker
+          // below was introduced.
+          window.localStorage.setItem(PAIRED_STORAGE_KEY, "true");
+          if (!cancelled) setPhase("paired");
+          return;
+        }
+      }
 
-    return () => window.clearTimeout(timer);
+      if (!cancelled) setPhase(isStandalone() ? "ready" : "needs-install");
+    };
+
+    void restoreState().catch(() => {
+      if (!cancelled) setPhase(isStandalone() ? "ready" : "needs-install");
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -88,6 +116,7 @@ export function PairingClient() {
       const payload = (await response.json()) as { status: string };
       if (payload.status === "paired") {
         window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.setItem(PAIRED_STORAGE_KEY, "true");
         setPhase("paired");
       } else if (payload.status === "expired") {
         window.localStorage.removeItem(STORAGE_KEY);
@@ -137,6 +166,7 @@ export function PairingClient() {
       if (!response.ok) throw new Error(await readError(response));
 
       const state = (await response.json()) as PairingState;
+      window.localStorage.removeItem(PAIRED_STORAGE_KEY);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       setPairing(state);
       setPhase("pairing");
@@ -159,6 +189,7 @@ export function PairingClient() {
 
   const restart = useCallback(() => {
     window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(PAIRED_STORAGE_KEY);
     setPairing(null);
     setMessage("");
     setPhase(isStandalone() ? "ready" : "needs-install");
