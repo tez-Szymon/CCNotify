@@ -9,6 +9,9 @@ var tests = new (string Name, Action Run)[]
     ("normalizes Claude lifecycle fixtures", NormalizeClaudeFixtures),
     ("normalizes OpenCode fixtures", NormalizeOpenCodeFixtures),
     ("generates privacy-safe OpenCode plugin", GenerateOpenCodePlugin),
+    ("normalizes Gemini fixtures", NormalizeGeminiFixtures),
+    ("installs Gemini hooks idempotently", InstallGeminiHooks),
+    ("uninstalls only managed Gemini hooks", UninstallGeminiHooks),
     ("parses hook payload", ParseHookPayload),
     ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
@@ -105,6 +108,54 @@ static void GenerateOpenCodePlugin()
     var executableLine = plugin.Split('\n').First(line => line.StartsWith("const executable = ", StringComparison.Ordinal));
     var encoded = executableLine["const executable = ".Length..];
     Assert(JsonSerializer.Deserialize<string>(encoded) == executable, "Windows path should be JS-safe");
+}
+
+static void NormalizeGeminiFixtures()
+{
+    var directory = Path.Combine(FindRepositoryRoot(), "docs", "fixtures", "providers", "gemini");
+    var expected = new Dictionary<string, AgentEventType>
+    {
+        ["notification.json"] = AgentEventType.NeedsAction,
+        ["after-agent.json"] = AgentEventType.Completed,
+        ["session-end.json"] = AgentEventType.Status
+    };
+    foreach (var item in expected)
+    {
+        var agentEvent = GeminiEventNormalizer.Normalize(
+            File.ReadAllText(Path.Combine(directory, item.Key)),
+            new AgentEventTarget(null, null, null, RoutingConfidence.None),
+            new AgentEventSource(AgentEnvironment.Windows));
+        Assert(agentEvent?.EventType == item.Value, $"{item.Key} should normalize to {item.Value}");
+        Assert(!agentEvent!.Message.Contains("Sensitive", StringComparison.Ordinal),
+            "content-bearing fields must not be forwarded");
+    }
+}
+
+static void InstallGeminiHooks()
+{
+    const string existing = """{"theme":"dark","hooks":{"AfterAgent":[{"hooks":[{"type":"command","name":"Other","command":"other"}]}]}}""";
+    var first = GeminiHookSettings.Install(existing, @"C:\Program Files\CCNotify\CCNotify.exe");
+    var second = GeminiHookSettings.Install(first, @"C:\Program Files\CCNotify\CCNotify.exe");
+    Assert(GeminiHookSettings.IsInstalled(second), "all Gemini handlers should be installed");
+    var root = JsonNode.Parse(second)!;
+    Assert(root["theme"]!.GetValue<string>() == "dark", "unrelated Gemini settings should remain");
+    var handlers = root["hooks"]!["AfterAgent"]!.AsArray()
+        .SelectMany(group => group!["hooks"]!.AsArray())
+        .Where(handler => handler!["name"]?.GetValue<string>() == "CCNotify")
+        .ToArray();
+    Assert(handlers.Length == 1, "repair should not duplicate Gemini handlers");
+    var command = handlers[0]!["command"]!.GetValue<string>();
+    Assert(command.StartsWith("\"C:\\Program Files\\CCNotify\\CCNotify.exe\"", StringComparison.Ordinal),
+        "command should quote a Windows path with spaces");
+}
+
+static void UninstallGeminiHooks()
+{
+    const string existing = """{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","name":"Other","command":"cleanup"}]}]}}""";
+    var installed = GeminiHookSettings.Install(existing, @"C:\CCNotify.exe");
+    var removed = GeminiHookSettings.Uninstall(installed);
+    Assert(!GeminiHookSettings.IsInstalled(removed), "managed Gemini hooks should be removed");
+    Assert(removed.Contains("cleanup", StringComparison.Ordinal), "third-party Gemini hooks should remain");
 }
 
 static string FindRepositoryRoot()
