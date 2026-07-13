@@ -1,0 +1,9 @@
+{
+  "session_id": "gemini-session-1",
+  "cwd": "/Users/alex/src/shop",
+  "hook_event_name": "Notification",
+  "timestamp": "2026-07-13T14:15:00Z",
+  "notification_type": "ToolPermission",
+  "message": "Sensitive tool details which must not be forwarded.",
+  "details": { "command": "rm -rf node_modules" }
+}

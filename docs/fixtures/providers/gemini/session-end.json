@@ -1,0 +1,7 @@
+{
+  "session_id": "gemini-session-1",
+  "cwd": "/Users/alex/src/shop",
+  "hook_event_name": "SessionEnd",
+  "timestamp": "2026-07-13T14:17:00Z",
+  "reason": "exit"
+}

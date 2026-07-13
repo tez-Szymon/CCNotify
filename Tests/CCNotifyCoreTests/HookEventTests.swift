@@ -54,6 +54,21 @@ func normalizesOpenCodeFixtures(fileName: String, expectedType: AgentEventType) 
     #expect(event.projectName == "shop")
 }
 
+@Test(arguments: [
+    ("notification.json", AgentEventType.needsAction),
+    ("after-agent.json", AgentEventType.completed),
+    ("session-end.json", AgentEventType.status)
+])
+func normalizesGeminiFixtures(fileName: String, expectedType: AgentEventType) throws {
+    let fixture = repositoryURL()
+        .appendingPathComponent("docs/fixtures/providers/gemini/\(fileName)")
+    let event = try #require(GeminiEventNormalizer.normalize(payload: Data(contentsOf: fixture)))
+
+    #expect(event.provider == .gemini)
+    #expect(event.eventType == expectedType)
+    #expect(!event.message.contains("Sensitive"))
+}
+
 @Test func openCodePluginWhitelistsPayloadAndEscapesExecutablePath() throws {
     let data = OpenCodePlugin.contents(executablePath: "/Applications/Agent Tools/CCNotify\".app")
     let source = try #require(String(data: data, encoding: .utf8))

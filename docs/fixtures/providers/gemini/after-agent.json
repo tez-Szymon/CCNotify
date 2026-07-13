@@ -1,0 +1,9 @@
+{
+  "session_id": "gemini-session-1",
+  "cwd": "/Users/alex/src/shop",
+  "hook_event_name": "AfterAgent",
+  "timestamp": "2026-07-13T14:16:00Z",
+  "prompt": "Sensitive prompt which must not be forwarded.",
+  "prompt_response": "Sensitive response which must not be forwarded.",
+  "stop_hook_active": false
+}

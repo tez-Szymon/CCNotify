@@ -88,7 +88,8 @@ struct ProviderRegistry {
     static func macOS() -> ProviderRegistry {
         ProviderRegistry(adapters: [
             ClaudeProviderAdapter(),
-            OpenCodeProviderAdapter()
+            OpenCodeProviderAdapter(),
+            GeminiProviderAdapter()
         ])
     }
 

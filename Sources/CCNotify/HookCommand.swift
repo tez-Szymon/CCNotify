@@ -15,14 +15,14 @@ enum HookCommand {
             input = FileHandle.standardInput.readDataToEndOfFile()
         }
 
-        guard input.count <= maximumPayloadSize else { exit(EXIT_SUCCESS) }
+        guard input.count <= maximumPayloadSize else { finish(provider: provider) }
         let registry = ProviderRegistry.macOS()
         let context = ProviderEventContext(tty: TTYDetector.controllingTTY())
         guard
             let adapter = registry.adapter(for: provider),
             let event = adapter.normalize(payload: input, context: context)
         else {
-            exit(EXIT_SUCCESS)
+            finish(provider: provider)
         }
 
         let bundleIdentifier = Bundle.main.bundleIdentifier ?? "pl.ccnotify.app"
@@ -41,6 +41,13 @@ enum HookCommand {
             userInfo: event.propertyList,
             deliverImmediately: true
         )
+        finish(provider: provider)
+    }
+
+    private static func finish(provider: AgentProvider) -> Never {
+        if provider == .gemini {
+            FileHandle.standardOutput.write(Data("{}\n".utf8))
+        }
         exit(EXIT_SUCCESS)
     }
 
