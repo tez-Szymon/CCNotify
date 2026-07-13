@@ -1,0 +1,8 @@
+{
+  "type": "agent-turn-complete",
+  "thread-id": "01900000-0000-7000-8000-000000000021",
+  "turn-id": "01900000-0000-7000-8000-000000000022",
+  "cwd": "/Users/alex/src/shop",
+  "input-messages": ["Sensitive prompt which must not be forwarded."],
+  "last-assistant-message": "Sensitive response which must not be forwarded."
+}

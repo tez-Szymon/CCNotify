@@ -69,6 +69,17 @@ func normalizesGeminiFixtures(fileName: String, expectedType: AgentEventType) th
     #expect(!event.message.contains("Sensitive"))
 }
 
+@Test func normalizesCodexCompletionWithoutContent() throws {
+    let fixture = repositoryURL()
+        .appendingPathComponent("docs/fixtures/providers/codex/agent-turn-complete.json")
+    let event = try #require(CodexEventNormalizer.normalize(payload: Data(contentsOf: fixture)))
+
+    #expect(event.provider == .codex)
+    #expect(event.eventType == .completed)
+    #expect(event.sessionID == "01900000-0000-7000-8000-000000000021")
+    #expect(!event.message.contains("Sensitive"))
+}
+
 @Test func openCodePluginWhitelistsPayloadAndEscapesExecutablePath() throws {
     let data = OpenCodePlugin.contents(executablePath: "/Applications/Agent Tools/CCNotify\".app")
     let source = try #require(String(data: data, encoding: .utf8))

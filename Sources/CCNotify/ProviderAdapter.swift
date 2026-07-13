@@ -89,7 +89,8 @@ struct ProviderRegistry {
         ProviderRegistry(adapters: [
             ClaudeProviderAdapter(),
             OpenCodeProviderAdapter(),
-            GeminiProviderAdapter()
+            GeminiProviderAdapter(),
+            CodexProviderAdapter()
         ])
     }
 
