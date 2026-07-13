@@ -3,9 +3,25 @@ import CCNotifyCore
 import Foundation
 
 enum HookCommand {
+    private static let maximumPayloadSize = 64 * 1_024
+
     static func run() -> Never {
-        let input = FileHandle.standardInput.readDataToEndOfFile()
-        guard let event = HookEvent(hookPayload: input, tty: TTYDetector.controllingTTY()) else {
+        let arguments = CommandLine.arguments
+        let provider = AgentProvider(rawValue: value(after: "--provider", in: arguments) ?? "claude")
+        let input: Data
+        if arguments.contains("--payload-argument"), let value = arguments.last {
+            input = Data(value.utf8)
+        } else {
+            input = FileHandle.standardInput.readDataToEndOfFile()
+        }
+
+        guard input.count <= maximumPayloadSize else { exit(EXIT_SUCCESS) }
+        let registry = ProviderRegistry.macOS()
+        let context = ProviderEventContext(tty: TTYDetector.controllingTTY())
+        guard
+            let adapter = registry.adapter(for: provider),
+            let event = adapter.normalize(payload: input, context: context)
+        else {
             exit(EXIT_SUCCESS)
         }
 
@@ -26,6 +42,14 @@ enum HookCommand {
             deliverImmediately: true
         )
         exit(EXIT_SUCCESS)
+    }
+
+    private static func value(after option: String, in arguments: [String]) -> String? {
+        guard
+            let index = arguments.firstIndex(of: option),
+            arguments.indices.contains(index + 1)
+        else { return nil }
+        return arguments[index + 1]
     }
 
     private static func launchContainingApplication() {

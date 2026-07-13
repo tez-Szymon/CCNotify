@@ -108,21 +108,11 @@ final class MobileNotificationService: ObservableObject {
 
     private func send(_ event: HookEvent) async {
         guard let credentials else { return }
-        let message: String
-        switch event.notificationType {
-        case "permission_prompt":
-            message = "Claude Code needs your permission to continue."
-        case "idle_prompt":
-            message = "Claude Code has finished and is waiting for your next prompt."
-        default:
-            message = "Claude Code needs your attention."
-        }
-
         do {
             try await send(
                 projectName: event.projectName,
                 eventType: event.notificationType,
-                message: message,
+                message: event.message,
                 credentials: credentials
             )
             statusMessage = "Last mobile alert sent at \(Date().formatted(date: .omitted, time: .shortened))."

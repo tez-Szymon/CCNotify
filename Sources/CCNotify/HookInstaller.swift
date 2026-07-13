@@ -1,8 +1,15 @@
 import CCNotifyCore
 import Foundation
 
-struct HookInstaller {
+struct ClaudeProviderAdapter: ProviderAdapter {
     private let fileManager = FileManager.default
+
+    let descriptor = ProviderDescriptor(
+        id: .claude,
+        displayName: AgentProvider.claude.displayName,
+        capabilities: [.needsAction, .completion],
+        capabilityLevel: .actionAndCompletion
+    )
 
     var settingsURL: URL {
         fileManager.homeDirectoryForCurrentUser
@@ -31,6 +38,10 @@ struct HookInstaller {
         let existing = try? Data(contentsOf: settingsURL)
         let updated = try HookSettings.uninstalling(from: existing)
         try updated.write(to: settingsURL, options: .atomic)
+    }
+
+    func normalize(payload: Data, context: ProviderEventContext) -> AgentEvent? {
+        AgentEvent(hookPayload: payload, tty: context.tty)
     }
 
     private var backupURL: URL {

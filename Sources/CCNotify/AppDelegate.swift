@@ -7,14 +7,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let terminalController = TerminalController()
     private lazy var bannerController = BannerController(terminalController: terminalController)
-    private let hookInstaller = HookInstaller()
+    private let providerRegistry = ProviderRegistry.macOS()
     private let mobileNotificationService = MobileNotificationService()
     private lazy var helperWindowController = HelperWindowController(
         mobileNotificationService: mobileNotificationService,
-        isHookInstalled: { [weak self] in self?.hookInstaller.isInstalled() ?? false },
+        providerSnapshots: { [weak self] in self?.providerRegistry.snapshots ?? [] },
         isLaunchAtLoginEnabled: { SMAppService.mainApp.status == .enabled },
-        installHook: { [weak self] in self?.performInstallHook() ?? false },
-        removeHook: { [weak self] in self?.performUninstallHook() ?? false },
+        installProvider: { [weak self] provider in self?.performInstall(provider) ?? false },
+        removeProvider: { [weak self] provider in self?.performUninstall(provider) ?? false },
         toggleLaunchAtLogin: { [weak self] in self?.performToggleLaunchAtLogin() ?? false },
         showTestBanner: { [weak self] in self?.bannerController.showTestBanner() }
     )
@@ -53,15 +53,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
         let status = NSMenuItem(
-            title: hookInstaller.isInstalled() ? "Claude Code hook: installed" : "Claude Code hook: not installed",
+            title: adapterSummary,
             action: nil,
             keyEquivalent: ""
         )
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Install Hook", action: #selector(installHook), keyEquivalent: "")
-        menu.addItem(withTitle: "Remove Hook", action: #selector(uninstallHook), keyEquivalent: "")
+        menu.addItem(withTitle: "Install All Adapters", action: #selector(installHook), keyEquivalent: "")
+        menu.addItem(withTitle: "Remove All Adapters", action: #selector(uninstallHook), keyEquivalent: "")
         menu.addItem(withTitle: "Show Test Banner", action: #selector(showTestBanner), keyEquivalent: "")
         menu.addItem(.separator())
 
@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @discardableResult
     private func performInstallHook() -> Bool {
         do {
-            try hookInstaller.install(executablePath: Bundle.main.executableURL!.path)
+            try providerRegistry.installAll(executablePath: Bundle.main.executableURL!.path)
             refreshMenu()
             return true
         } catch {
@@ -104,13 +104,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @discardableResult
     private func performUninstallHook() -> Bool {
         do {
-            try hookInstaller.uninstall()
+            try providerRegistry.uninstallAll()
             refreshMenu()
             return true
         } catch {
             showError(error)
             return false
         }
+    }
+
+    private func performInstall(_ provider: AgentProvider) -> Bool {
+        do {
+            try providerRegistry.install(provider, executablePath: Bundle.main.executableURL!.path)
+            refreshMenu()
+            return true
+        } catch {
+            showError(error)
+            return false
+        }
+    }
+
+    private func performUninstall(_ provider: AgentProvider) -> Bool {
+        do {
+            try providerRegistry.uninstall(provider)
+            refreshMenu()
+            return true
+        } catch {
+            showError(error)
+            return false
+        }
+    }
+
+    private var adapterSummary: String {
+        let snapshots = providerRegistry.snapshots
+        let installed = snapshots.count { $0.isInstalled }
+        return "CLI adapters: \(installed) of \(snapshots.count) installed"
     }
 
     @objc private func showTestBanner() {

@@ -1,23 +1,24 @@
 import AppKit
+import CCNotifyCore
 import SwiftUI
 
 @MainActor
 final class HelperWindowController: NSWindowController {
     init(
         mobileNotificationService: MobileNotificationService,
-        isHookInstalled: @escaping @MainActor () -> Bool,
+        providerSnapshots: @escaping @MainActor () -> [ProviderAdapterSnapshot],
         isLaunchAtLoginEnabled: @escaping @MainActor () -> Bool,
-        installHook: @escaping @MainActor () -> Bool,
-        removeHook: @escaping @MainActor () -> Bool,
+        installProvider: @escaping @MainActor (AgentProvider) -> Bool,
+        removeProvider: @escaping @MainActor (AgentProvider) -> Bool,
         toggleLaunchAtLogin: @escaping @MainActor () -> Bool,
         showTestBanner: @escaping @MainActor () -> Void
     ) {
         let view = HelperView(
             mobileNotificationService: mobileNotificationService,
-            hookInstalled: isHookInstalled(),
+            providers: providerSnapshots(),
             launchAtLoginEnabled: isLaunchAtLoginEnabled(),
-            installHook: installHook,
-            removeHook: removeHook,
+            installProvider: installProvider,
+            removeProvider: removeProvider,
             toggleLaunchAtLogin: toggleLaunchAtLogin,
             showTestBanner: showTestBanner
         )
@@ -44,29 +45,29 @@ final class HelperWindowController: NSWindowController {
 @MainActor
 private struct HelperView: View {
     @ObservedObject var mobileNotificationService: MobileNotificationService
-    @State private var hookInstalled: Bool
+    @State private var providers: [ProviderAdapterSnapshot]
     @State private var launchAtLoginEnabled: Bool
     @State private var pairingCode = ""
 
-    let installHook: @MainActor () -> Bool
-    let removeHook: @MainActor () -> Bool
+    let installProvider: @MainActor (AgentProvider) -> Bool
+    let removeProvider: @MainActor (AgentProvider) -> Bool
     let toggleLaunchAtLogin: @MainActor () -> Bool
     let showTestBanner: @MainActor () -> Void
 
     init(
         mobileNotificationService: MobileNotificationService,
-        hookInstalled: Bool,
+        providers: [ProviderAdapterSnapshot],
         launchAtLoginEnabled: Bool,
-        installHook: @escaping @MainActor () -> Bool,
-        removeHook: @escaping @MainActor () -> Bool,
+        installProvider: @escaping @MainActor (AgentProvider) -> Bool,
+        removeProvider: @escaping @MainActor (AgentProvider) -> Bool,
         toggleLaunchAtLogin: @escaping @MainActor () -> Bool,
         showTestBanner: @escaping @MainActor () -> Void
     ) {
         self.mobileNotificationService = mobileNotificationService
-        _hookInstalled = State(initialValue: hookInstalled)
+        _providers = State(initialValue: providers)
         _launchAtLoginEnabled = State(initialValue: launchAtLoginEnabled)
-        self.installHook = installHook
-        self.removeHook = removeHook
+        self.installProvider = installProvider
+        self.removeProvider = removeProvider
         self.toggleLaunchAtLogin = toggleLaunchAtLogin
         self.showTestBanner = showTestBanner
     }
@@ -95,7 +96,7 @@ private struct HelperView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("CCNotify Helper")
                     .font(.title2.weight(.semibold))
-                Text("Everything you need to connect Claude Code safely.")
+                Text("Connect your agent CLIs safely in one place.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -104,12 +105,38 @@ private struct HelperView: View {
     private var setupCard: some View {
         GroupBox("Setup") {
             VStack(alignment: .leading, spacing: 12) {
-                statusRow(
-                    label: "Claude Code hook",
-                    enabled: hookInstalled,
-                    enabledText: "Installed",
-                    disabledText: "Not installed"
-                )
+                ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(provider.descriptor.displayName)
+                            Text(provider.descriptor.capabilityLevel.rawValue)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Label(
+                            provider.isInstalled ? "Installed" : "Not installed",
+                            systemImage: provider.isInstalled ? "checkmark.circle.fill" : "circle"
+                        )
+                        .foregroundStyle(provider.isInstalled ? .green : .secondary)
+                        Button(provider.isInstalled ? "Repair" : "Install") {
+                            let installed = installProvider(provider.id)
+                            providers[index] = ProviderAdapterSnapshot(
+                                descriptor: provider.descriptor,
+                                isInstalled: installed
+                            )
+                        }
+                        Button("Remove") {
+                            if removeProvider(provider.id) {
+                                providers[index] = ProviderAdapterSnapshot(
+                                    descriptor: provider.descriptor,
+                                    isInstalled: false
+                                )
+                            }
+                        }
+                        .disabled(!provider.isInstalled)
+                    }
+                }
                 statusRow(
                     label: "Launch at login",
                     enabled: launchAtLoginEnabled,
@@ -118,16 +145,6 @@ private struct HelperView: View {
                 )
 
                 HStack {
-                    Button(hookInstalled ? "Repair Hook" : "Install Hook") {
-                        hookInstalled = installHook()
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Button("Remove Hook") {
-                        if removeHook() { hookInstalled = false }
-                    }
-                    .disabled(!hookInstalled)
-
                     Button(launchAtLoginEnabled ? "Disable Launch at Login" : "Enable Launch at Login") {
                         launchAtLoginEnabled = toggleLaunchAtLogin()
                     }
@@ -142,9 +159,9 @@ private struct HelperView: View {
 
     private var explanationCard: some View {
         infoCard(
-            title: "What are Claude Code hooks?",
+            title: "How CLI adapters work",
             symbol: "link",
-            text: "Hooks are local commands that Claude Code runs when specific events occur. CCNotify installs two notification hooks: one when Claude needs permission and one when Claude has finished and is waiting for your next prompt. Existing Claude Code settings and hooks are preserved."
+            text: "Each adapter uses the CLI's official local hook or plugin mechanism and converts only safe metadata into one common event. Existing settings and third-party hooks are preserved."
         )
     }
 
@@ -212,7 +229,7 @@ private struct HelperView: View {
         infoCard(
             title: "Privacy",
             symbol: "hand.raised.fill",
-            text: "CCNotify never reads your Claude transcript, prompts, source files, or credentials. Mobile alerts send only a project name, generic event type, and timestamp through the encrypted relay. Push subscriptions are encrypted before storage, and the relay token stays in your Mac Keychain."
+            text: "CCNotify never reads agent transcripts, prompts, source files, or credentials. Mobile alerts send only a project name, generic event type, safe message, and timestamp through the encrypted relay. Push subscriptions are encrypted before storage, and the relay token stays in your Mac Keychain."
         )
     }
 

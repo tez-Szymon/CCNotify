@@ -16,8 +16,8 @@ final class BannerController: NSObject {
     func receive(_ event: HookEvent) {
         guard !terminalController.isTargetActive(tty: event.tty) else { return }
 
-        queue.removeAll { $0.sessionID == event.sessionID }
-        if currentEvent?.sessionID == event.sessionID {
+        queue.removeAll { $0.deduplicationKey == event.deduplicationKey }
+        if currentEvent?.deduplicationKey == event.deduplicationKey {
             dismissCurrent(showNext: false)
         }
         queue.append(event)
