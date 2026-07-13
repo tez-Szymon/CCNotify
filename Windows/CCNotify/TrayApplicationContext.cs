@@ -7,12 +7,12 @@ namespace CCNotify.Windows;
 internal sealed class TrayApplicationContext : ApplicationContext
 {
     private readonly NotifyIcon trayIcon;
-    private readonly HookInstaller hookInstaller = new();
+    private readonly ProviderRegistry providerRegistry = ProviderRegistry.Windows();
     private readonly WslHookInstaller wslHookInstaller = new();
     private readonly MobileNotificationService mobileNotifications = new();
     private readonly CancellationTokenSource cancellation = new();
     private readonly Control dispatcher = new();
-    private readonly Queue<HookEvent> queue = new();
+    private readonly Queue<AgentEvent> queue = new();
     private BannerForm? banner;
     private HelperForm? helper;
 
@@ -33,10 +33,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void RefreshMenu()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add(hookInstaller.IsInstalled() ? "Claude Code hook: installed" : "Claude Code hook: not installed").Enabled = false;
+        var snapshots = providerRegistry.Snapshots;
+        menu.Items.Add($"CLI adapters: {snapshots.Count(item => item.IsInstalled)} of {snapshots.Count} installed").Enabled = false;
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Install Hook", null, (_, _) => RunSafely(() => hookInstaller.Install(Environment.ProcessPath!)));
-        menu.Items.Add("Remove Hook", null, (_, _) => RunSafely(hookInstaller.Uninstall));
+        menu.Items.Add("Install All Adapters", null, (_, _) => RunSafely(() => providerRegistry.InstallAll(Environment.ProcessPath!)));
+        menu.Items.Add("Remove All Adapters", null, (_, _) => RunSafely(providerRegistry.UninstallAll));
         menu.Items.Add("Configure WSL", null, async (_, _) => await ConfigureWslAsync());
         menu.Items.Add("Show Test Banner", null, (_, _) => Receive(TestEvent()));
         menu.Items.Add(new ToolStripSeparator());
@@ -59,12 +60,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
             {
                 await using var pipe = new NamedPipeServerStream(
                     HookCommand.PipeName, PipeDirection.In, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync(token);
                 using var reader = new StreamReader(pipe);
-                var line = await reader.ReadLineAsync(token);
-                var hookEvent = line is null ? null : JsonSerializer.Deserialize<HookEvent>(line);
-                if (hookEvent is not null) PostToUi(() => Receive(hookEvent));
+                var line = await ReadLimitedLineAsync(reader, token);
+                var agentEvent = line is null ? null : AgentEventJson.Deserialize(line);
+                if (agentEvent is not null) PostToUi(() => Receive(agentEvent));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (IOException) { }
@@ -72,29 +73,44 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    private static async Task<string?> ReadLimitedLineAsync(StreamReader reader, CancellationToken token)
+    {
+        var buffer = new char[1];
+        var value = new System.Text.StringBuilder();
+        while (value.Length <= HookCommand.MaximumPayloadSize)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(), token);
+            if (read == 0 || buffer[0] == '\n') return value.ToString().TrimEnd('\r');
+            value.Append(buffer[0]);
+        }
+        return null;
+    }
+
     private void PostToUi(Action action)
     {
         if (!dispatcher.IsDisposed) dispatcher.BeginInvoke(action);
     }
 
-    private void Receive(HookEvent hookEvent)
+    private void Receive(AgentEvent agentEvent)
     {
+        if (agentEvent.EventType == AgentEventType.Status) return;
         // Suppress the banner while the user is already at the relevant terminal. For WSL events the
         // captured TargetWindow is whatever happened to be focused, so we instead check whether the
         // *currently* focused window is a terminal/console: looking at the terminal -> no banner,
         // switched to an IDE/browser -> banner. Native events keep the original TargetWindow check.
         var foreground = NativeMethods.GetForegroundWindow();
-        var suppress = hookEvent.FromWsl
+        var targetWindow = long.TryParse(agentEvent.Target.WindowToken, out var parsedWindow) ? parsedWindow : 0;
+        var suppress = agentEvent.Source.Environment == AgentEnvironment.Wsl
             ? NativeMethods.IsTerminalWindow(foreground)
-            : hookEvent.TargetWindow != 0 && foreground == (nint)hookEvent.TargetWindow;
+            : targetWindow != 0 && foreground == (nint)targetWindow;
         if (suppress) return;
-        var retained = queue.Where(item => item.SessionId != hookEvent.SessionId).ToArray();
+        var retained = queue.Where(item => item.DeduplicationKey != agentEvent.DeduplicationKey).ToArray();
         queue.Clear();
         foreach (var item in retained) queue.Enqueue(item);
-        if (banner?.HookEvent.SessionId == hookEvent.SessionId) banner.Close();
-        queue.Enqueue(hookEvent);
+        if (banner?.AgentEvent.DeduplicationKey == agentEvent.DeduplicationKey) banner.Close();
+        queue.Enqueue(agentEvent);
         ShowNext();
-        mobileNotifications.Handle(hookEvent);
+        mobileNotifications.Handle(agentEvent);
     }
 
     private void ShowNext()
@@ -109,7 +125,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (helper is null || helper.IsDisposed)
         {
-            helper = new HelperForm(hookInstaller, wslHookInstaller, mobileNotifications, Receive);
+            helper = new HelperForm(providerRegistry, wslHookInstaller, mobileNotifications, Receive);
             helper.FormClosed += (_, _) => { helper = null; RefreshMenu(); };
         }
         helper.Show();
@@ -136,9 +152,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private static HookEvent TestEvent() => new(
-        Guid.NewGuid(), "test-session", Environment.CurrentDirectory, "permission_prompt",
-        "This is a test notification from CCNotify.", 0, DateTimeOffset.UtcNow);
+    private static AgentEvent TestEvent() => AgentEvent.Create(
+        "ccnotify", AgentEventType.NeedsAction, "test-session", Environment.CurrentDirectory,
+        "This is a test notification from CCNotify.",
+        new AgentEventSource(AgentEnvironment.Windows),
+        new AgentEventTarget(null, null, null, RoutingConfidence.None));
 
     protected override void ExitThreadCore()
     {

@@ -49,21 +49,21 @@ internal sealed class MobileNotificationService : IDisposable
         catch (Exception error) { return error.Message; }
     }
 
-    internal void Handle(HookEvent hookEvent)
+    internal void Handle(AgentEvent agentEvent)
     {
-        if (!Enabled || !IsPaired) return;
+        if (!Enabled || !IsPaired || agentEvent.EventType == AgentEventType.Status) return;
         _ = Task.Run(async () =>
         {
             var remaining = TimeSpan.FromSeconds(15) - NativeMethods.IdleTime();
             if (remaining > TimeSpan.Zero) await Task.Delay(remaining);
             if (NativeMethods.IdleTime() < TimeSpan.FromSeconds(15)) return;
-            var message = hookEvent.NotificationType switch
+            var relayType = agentEvent.EventType switch
             {
-                "permission_prompt" => "Claude Code needs your permission to continue.",
-                "idle_prompt" => "Claude Code has finished and is waiting for your next prompt.",
-                _ => "Claude Code needs your attention."
+                AgentEventType.NeedsAction => "permission_prompt",
+                AgentEventType.Completed => "idle_prompt",
+                _ => "unknown"
             };
-            try { await SendAsync(hookEvent.ProjectName, hookEvent.NotificationType, message); }
+            try { await SendAsync(agentEvent.ProjectName, relayType, agentEvent.Message); }
             catch { /* Desktop notifications must not fail because the optional relay did. */ }
         });
     }

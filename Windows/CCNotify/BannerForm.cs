@@ -4,11 +4,11 @@ namespace CCNotify.Windows;
 
 internal sealed class BannerForm : Form
 {
-    internal HookEvent HookEvent { get; }
+    internal AgentEvent AgentEvent { get; }
 
-    internal BannerForm(HookEvent hookEvent)
+    internal BannerForm(AgentEvent agentEvent)
     {
-        HookEvent = hookEvent;
+        AgentEvent = agentEvent;
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = Color.FromArgb(35, 35, 38);
         ForeColor = Color.White;
@@ -20,10 +20,10 @@ internal sealed class BannerForm : Form
         Padding = new Padding(16, 12, 12, 12);
 
         var icon = new Label { Text = "●", ForeColor = Color.Orange, Font = new Font("Segoe UI", 18), AutoSize = true, Location = new Point(16, 15) };
-        var title = Label(hookEvent.Title, 14, FontStyle.Bold, new Point(53, 14), new Size(290, 22));
-        var project = Label(hookEvent.ProjectName, 11, FontStyle.Bold, new Point(53, 39), new Size(305, 19));
+        var title = Label(agentEvent.Title, 14, FontStyle.Bold, new Point(53, 14), new Size(290, 22));
+        var project = Label(agentEvent.ProjectName, 11, FontStyle.Bold, new Point(53, 39), new Size(305, 19));
         project.ForeColor = Color.Gainsboro;
-        var message = Label(hookEvent.Message, 10, FontStyle.Regular, new Point(53, 61), new Size(310, 42));
+        var message = Label(agentEvent.Message, 10, FontStyle.Regular, new Point(53, 61), new Size(310, 42));
         message.ForeColor = Color.Silver;
         var close = new Button
         {
@@ -64,7 +64,10 @@ internal sealed class BannerForm : Form
     {
         // For WSL events the captured TargetWindow is whatever was focused when the hook fired (not
         // the WSL terminal), so fall back to the most recent terminal window instead.
-        var window = HookEvent.FromWsl ? NativeMethods.FindTerminalWindow() : (nint)HookEvent.TargetWindow;
+        var target = long.TryParse(AgentEvent.Target.WindowToken, out var parsed) ? parsed : 0;
+        var window = AgentEvent.Source.Environment == AgentEnvironment.Wsl
+            ? NativeMethods.FindTerminalWindow()
+            : (nint)target;
         if (window != 0 && NativeMethods.IsWindow(window))
         {
             if (NativeMethods.IsIconic(window)) NativeMethods.ShowWindow(window, NativeMethods.Restore);

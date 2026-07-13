@@ -4,20 +4,20 @@ namespace CCNotify.Windows;
 
 internal sealed class HelperForm : Form
 {
-    private readonly HookInstaller hookInstaller;
+    private readonly ProviderRegistry providerRegistry;
     private readonly WslHookInstaller wslHookInstaller;
     private readonly MobileNotificationService mobile;
-    private readonly Action<HookEvent> showBanner;
-    private readonly Label hookStatus = new() { AutoSize = true };
+    private readonly Action<AgentEvent> showBanner;
+    private readonly Panel adapterRows = new();
     private readonly Label startupStatus = new() { AutoSize = true };
     private readonly Label wslStatus = new() { AutoSize = true };
     private readonly Label mobileStatus = new() { AutoSize = true };
     private readonly TextBox pairingCode = new() { Width = 140, CharacterCasing = CharacterCasing.Upper, MaxLength = 9 };
     private readonly CheckBox mobileEnabled = new() { Text = "Send after this PC has been idle for 15 seconds", AutoSize = true };
 
-    internal HelperForm(HookInstaller hookInstaller, WslHookInstaller wslHookInstaller, MobileNotificationService mobile, Action<HookEvent> showBanner)
+    internal HelperForm(ProviderRegistry providerRegistry, WslHookInstaller wslHookInstaller, MobileNotificationService mobile, Action<AgentEvent> showBanner)
     {
-        this.hookInstaller = hookInstaller;
+        this.providerRegistry = providerRegistry;
         this.wslHookInstaller = wslHookInstaller;
         this.mobile = mobile;
         this.showBanner = showBanner;
@@ -34,13 +34,13 @@ internal sealed class HelperForm : Form
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
             AutoScroll = true, Padding = new Padding(24)
         };
-        content.Controls.Add(Heading("CCNotify Helper", "Connect Claude Code notifications to Windows and your phone."));
+        content.Controls.Add(Heading("CCNotify Helper", "Connect your agent CLIs safely in one place."));
         content.Controls.Add(SetupPanel());
         content.Controls.Add(MobilePanel());
-        content.Controls.Add(InformationPanel("What are Claude Code hooks?",
-            "Hooks are local commands Claude Code runs for specific events. CCNotify installs permission and idle notification hooks while preserving your existing settings."));
+        content.Controls.Add(InformationPanel("How CLI adapters work",
+            "Each adapter uses the CLI's official local hook or plugin mechanism and converts safe metadata into one common event. Existing settings and third-party hooks are preserved."));
         content.Controls.Add(InformationPanel("Privacy",
-            "CCNotify never reads transcripts, prompts, source files, or Claude credentials. The relay receives only a project name, generic event type, message, and timestamp. The relay token is protected with Windows Data Protection API."));
+            "CCNotify never reads agent transcripts, prompts, source files, or credentials. The relay receives only a project name, generic event type, safe message, and timestamp. The relay token is protected with Windows Data Protection API."));
         content.Controls.Add(InformationPanel("Returning to the terminal",
             "CCNotify records the foreground terminal window when the hook fires. Clicking its banner restores that exact Windows Terminal, PowerShell, or console window when Windows allows foreground activation."));
         Controls.Add(content);
@@ -50,18 +50,47 @@ internal sealed class HelperForm : Form
 
     private Control SetupPanel()
     {
-        var panel = Section("Setup", 205);
-        hookStatus.Location = new Point(16, 34);
-        startupStatus.Location = new Point(16, 60);
-        var install = Button("Install / Repair Hook", 16, 92, () => Run(() => hookInstaller.Install(Environment.ProcessPath!)));
-        var remove = Button("Remove Hook", 174, 92, () => Run(hookInstaller.Uninstall));
-        var startup = Button("Toggle Launch at Login", 285, 92, () => Run(() => StartupManager.SetEnabled(!StartupManager.IsEnabled)));
-        var test = Button("Show Test Banner", 446, 92, ShowTest);
-        wslStatus.Location = new Point(16, 132);
+        var rowsHeight = Math.Max(1, providerRegistry.Adapters.Count) * 34;
+        var controlsY = 42 + rowsHeight;
+        var panel = Section("Setup", controlsY + 115);
+        adapterRows.Location = new Point(16, 32);
+        adapterRows.Size = new Size(530, rowsHeight);
+        startupStatus.Location = new Point(16, controlsY);
+        var startup = Button("Toggle Launch at Login", 16, controlsY + 28, () => Run(() => StartupManager.SetEnabled(!StartupManager.IsEnabled)));
+        var test = Button("Show Test Banner", 180, controlsY + 28, ShowTest);
+        wslStatus.Location = new Point(16, controlsY + 66);
         wslStatus.Text = "WSL: Checking…";
-        var configureWsl = Button("Configure WSL", 16, 158, ConfigureWslAsync);
-        panel.Controls.AddRange([hookStatus, startupStatus, install, remove, startup, test, wslStatus, configureWsl]);
+        var configureWsl = Button("Configure WSL", 16, controlsY + 88, ConfigureWslAsync);
+        panel.Controls.AddRange([adapterRows, startupStatus, startup, test, wslStatus, configureWsl]);
         return panel;
+    }
+
+    private void RebuildAdapterRows()
+    {
+        adapterRows.Controls.Clear();
+        var snapshots = providerRegistry.Snapshots;
+        for (var index = 0; index < snapshots.Count; index++)
+        {
+            var snapshot = snapshots[index];
+            var y = index * 34;
+            adapterRows.Controls.Add(new Label
+            {
+                Text = $"{snapshot.Descriptor.DisplayName} ({snapshot.Descriptor.CapabilityLevel.DisplayName()})",
+                AutoSize = false, Size = new Size(235, 26), Location = new Point(0, y + 5)
+            });
+            adapterRows.Controls.Add(new Label
+            {
+                Text = snapshot.IsInstalled ? "Installed" : "Not installed",
+                ForeColor = snapshot.IsInstalled ? Color.ForestGreen : Color.DimGray,
+                AutoSize = false, Size = new Size(90, 26), Location = new Point(238, y + 5)
+            });
+            var provider = snapshot.Descriptor.Id;
+            adapterRows.Controls.Add(Button(snapshot.IsInstalled ? "Repair" : "Install", 330, y,
+                () => Run(() => providerRegistry.Install(provider, Environment.ProcessPath!))));
+            var remove = Button("Remove", 418, y, () => Run(() => providerRegistry.Uninstall(provider)));
+            remove.Enabled = snapshot.IsInstalled;
+            adapterRows.Controls.Add(remove);
+        }
     }
 
     private Control MobilePanel()
@@ -122,7 +151,7 @@ internal sealed class HelperForm : Form
 
     private void RefreshStatus(bool keepMobileMessage = false)
     {
-        hookStatus.Text = $"Claude Code hook: {(hookInstaller.IsInstalled() ? "Installed" : "Not installed")}";
+        RebuildAdapterRows();
         startupStatus.Text = $"Launch at login: {(StartupManager.IsEnabled ? "Enabled" : "Disabled")}";
         if (!keepMobileMessage) mobileStatus.Text = $"Phone companion: {(mobile.IsPaired ? "Paired" : "Not paired")}";
         mobileEnabled.Checked = mobile.Enabled;
@@ -157,7 +186,9 @@ internal sealed class HelperForm : Form
         catch { wslStatus.Text = "WSL: Not available"; }
     }
 
-    private void ShowTest() => showBanner(new HookEvent(
-        Guid.NewGuid(), "test-session", Environment.CurrentDirectory, "permission_prompt",
-        "This is a test notification from CCNotify.", 0, DateTimeOffset.UtcNow));
+    private void ShowTest() => showBanner(AgentEvent.Create(
+        "ccnotify", AgentEventType.NeedsAction, "test-session", Environment.CurrentDirectory,
+        "This is a test notification from CCNotify.",
+        new AgentEventSource(AgentEnvironment.Windows),
+        new AgentEventTarget(null, null, null, RoutingConfidence.None)));
 }

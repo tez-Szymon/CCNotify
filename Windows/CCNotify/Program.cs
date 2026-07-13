@@ -8,18 +8,18 @@ internal static class Program
     [STAThread]
     private static async Task<int> Main(string[] args)
     {
-        if (args.Contains("--hook")) return await HookCommand.RunAsync(args.Contains("--from-wsl"));
+        if (args.Contains("--hook")) return await HookCommand.RunAsync(args);
 
-        var installer = new HookInstaller();
+        var providers = ProviderRegistry.Windows();
         var wslInstaller = new WslHookInstaller();
         if (args.Contains("--install-hook"))
         {
-            try { installer.Install(Environment.ProcessPath!); return 0; }
+            try { providers.InstallAll(Environment.ProcessPath!); return 0; }
             catch (Exception error) { MessageBox.Show(error.Message, "CCNotify", MessageBoxButtons.OK, MessageBoxIcon.Error); return 1; }
         }
         if (args.Contains("--uninstall-hook"))
         {
-            try { installer.Uninstall(); return 0; }
+            try { providers.UninstallAll(); return 0; }
             catch (Exception error) { MessageBox.Show(error.Message, "CCNotify", MessageBoxButtons.OK, MessageBoxIcon.Error); return 1; }
         }
         if (args.Contains("--install-wsl-hooks"))
