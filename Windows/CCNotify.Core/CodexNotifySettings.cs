@@ -10,6 +10,14 @@ public static class CodexNotifySettings
     private const string PreviousPrefix = "# ccnotify:previous:";
 
     public static string Install(string? input, string executablePath)
+        => Install(input, previousCommand => WindowsCommand(executablePath, previousCommand));
+
+    public static string InstallWsl(string? input, string bridgePath)
+        => Install(input, previousCommand => WslCommand(bridgePath, previousCommand));
+
+    private static string Install(
+        string? input,
+        Func<string[]?, IReadOnlyList<string>> createCommand)
     {
         var configuration = input ?? "";
         if (configuration.Contains(BeginMarker, StringComparison.Ordinal) ||
@@ -27,6 +35,20 @@ public static class CodexNotifySettings
             configuration = configuration.Remove(assignment.Value.Start, assignment.Value.Length);
         }
 
+        var command = createCommand(previousCommand);
+        var previousEncoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(previous));
+        var notify = $"notify = [{string.Join(", ", command.Select(TomlString))}]";
+        var block = $"{BeginMarker}\n{PreviousPrefix}{previousEncoded}\n{notify}\n{EndMarker}\n";
+        if (assignment is not null)
+            return configuration.Insert(assignment.Value.Start, block);
+        var section = FirstSectionIndex(configuration) ?? configuration.Length;
+        var head = configuration[..section];
+        if (head.Length > 0 && !head.EndsWith('\n')) head += "\n";
+        return head + block + configuration[section..];
+    }
+
+    private static IReadOnlyList<string> WindowsCommand(string executablePath, string[]? previousCommand)
+    {
         var command = new List<string>
         {
             executablePath, "--hook", "--provider", "codex",
@@ -37,15 +59,18 @@ public static class CodexNotifySettings
             var encoded = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(previousCommand));
             command.AddRange(["--forward-notify", encoded]);
         }
-        var previousEncoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(previous));
-        var notify = $"notify = [{string.Join(", ", command.Select(TomlString))}]";
-        var block = $"{BeginMarker}\n{PreviousPrefix}{previousEncoded}\n{notify}\n{EndMarker}\n";
-        if (assignment is not null)
-            return configuration.Insert(assignment.Value.Start, block);
-        var section = FirstSectionIndex(configuration) ?? configuration.Length;
-        var head = configuration[..section];
-        if (head.Length > 0 && !head.EndsWith('\n')) head += "\n";
-        return head + block + configuration[section..];
+        return command;
+    }
+
+    private static IReadOnlyList<string> WslCommand(string bridgePath, string[]? previousCommand)
+    {
+        if (previousCommand is not { Length: > 0 })
+            return [bridgePath, "--provider", "codex", "--payload-argument"];
+
+        var forward = string.Join(" ", previousCommand.Select(PosixQuote));
+        var script = $"{PosixQuote(bridgePath)} --provider codex --payload-argument \"$1\" " +
+                     $">/dev/null 2>&1 || true; {forward} \"$1\" >/dev/null 2>&1 || true";
+        return ["sh", "-c", script, "ccnotify-codex"];
     }
 
     public static string Uninstall(string? input)
@@ -72,7 +97,8 @@ public static class CodexNotifySettings
     public static bool IsInstalled(string? configuration)
         => configuration?.Contains(BeginMarker, StringComparison.Ordinal) == true &&
            configuration.Contains(EndMarker, StringComparison.Ordinal) &&
-           configuration.Contains("\"--provider\", \"codex\"", StringComparison.Ordinal);
+           (configuration.Contains("\"--provider\", \"codex\"", StringComparison.Ordinal) ||
+            configuration.Contains("--provider codex", StringComparison.Ordinal));
 
     private static (int Start, int Length)? TopLevelNotifyAssignment(string configuration)
     {
@@ -225,4 +251,7 @@ public static class CodexNotifySettings
             });
         return result.Append('"').ToString();
     }
+
+    private static string PosixQuote(string value)
+        => "'" + value.Replace("'", "'\"'\"'", StringComparison.Ordinal) + "'";
 }

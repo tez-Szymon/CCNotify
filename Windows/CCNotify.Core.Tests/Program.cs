@@ -15,6 +15,7 @@ var tests = new (string Name, Action Run)[]
     ("normalizes Codex completion", NormalizeCodexCompletion),
     ("round-trips existing Codex notify", RoundTripCodexNotify),
     ("keeps profile Codex notify untouched", PreserveProfileCodexNotify),
+    ("forwards existing WSL Codex notify", ForwardWslCodexNotify),
     ("generates provider-neutral WSL bridge", GenerateWslBridge),
     ("parses hook payload", ParseHookPayload),
     ("marks WSL events", ParseWslFlag),
@@ -218,6 +219,23 @@ static void PreserveProfileCodexNotify()
         "unsupported top-level notify should be rejected");
 }
 
+static void ForwardWslCodexNotify()
+{
+    const string original = "notify = [\"/home/test user's tools/notify\", \"--desktop\"]\n";
+    var installed = CodexNotifySettings.InstallWsl(
+        original, "/home/test user's tools/ccnotify-wsl-hook");
+    Assert(CodexNotifySettings.IsInstalled(installed), "WSL Codex notify should be installed");
+    Assert(installed.Contains("\"sh\", \"-c\"", StringComparison.Ordinal),
+        "existing WSL notify should use a safe dispatcher");
+    Assert(installed.Contains("--provider codex", StringComparison.Ordinal),
+        "WSL dispatcher should select Codex");
+    Assert(CodexNotifySettings.Uninstall(installed) == original,
+        "WSL Codex uninstall should restore exact TOML");
+    var direct = CodexNotifySettings.InstallWsl(null, "/home/test/ccnotify-wsl-hook");
+    Assert(direct.Contains("\"--payload-argument\"", StringComparison.Ordinal),
+        "direct WSL notify should accept Codex's appended payload");
+}
+
 static void GenerateWslBridge()
 {
     var script = WslBridgeScript.Contents;
@@ -226,6 +244,7 @@ static void GenerateWslBridge()
     Assert(script.Contains("--distribution \"$distribution\"", StringComparison.Ordinal), "WSL bridge should pass distribution");
     Assert(script.Contains("--linux-cwd \"$PWD\"", StringComparison.Ordinal), "WSL bridge should pass Linux cwd");
     Assert(script.Contains("--wt-session \"$WT_SESSION\"", StringComparison.Ordinal), "WSL bridge should pass terminal session");
+    Assert(script.Contains("--payload-argument)", StringComparison.Ordinal), "WSL bridge should accept Codex argument payloads");
     Assert(script.Contains(">/dev/null 2>&1 || true", StringComparison.Ordinal), "WSL bridge should fail open silently");
     Assert(script.Contains("[ \"$provider\" = \"gemini\" ]", StringComparison.Ordinal) &&
            script.Contains("printf '{}\\n'", StringComparison.Ordinal), "WSL bridge should answer Gemini with JSON");

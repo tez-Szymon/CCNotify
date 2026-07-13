@@ -11,12 +11,22 @@ public static class WslBridgeScript
         set -u
 
         provider="claude"
+        payload_argument="0"
+        payload=""
         while [ "$#" -gt 0 ]; do
           case "$1" in
             --provider)
               [ "$#" -ge 2 ] || exit 0
               provider="$2"
               shift 2
+              ;;
+            --payload-argument)
+              payload_argument="1"
+              shift
+              if [ "$#" -gt 0 ]; then
+                payload="$1"
+                shift
+              fi
               ;;
             *) shift ;;
           esac
@@ -29,7 +39,9 @@ public static class WslBridgeScript
         [ -f "$config_dir/distribution" ] && IFS= read -r distribution < "$config_dir/distribution"
         [ -n "$exe_path" ] && [ -f "$exe_path" ] || exit 0
 
-        payload="$(cat)"
+        if [ "$payload_argument" = "0" ]; then
+          payload="$(cat)"
+        fi
         set -- "$exe_path" --hook --provider "$provider" --from-wsl \
           --distribution "$distribution" --linux-cwd "$PWD"
         if [ -n "${WT_SESSION:-}" ]; then

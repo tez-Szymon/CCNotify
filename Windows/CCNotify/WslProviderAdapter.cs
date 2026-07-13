@@ -24,7 +24,8 @@ internal sealed class WslProviderRegistry
     internal static WslProviderRegistry Default() => new([
         new WslClaudeProviderAdapter(),
         new WslOpenCodeProviderAdapter(),
-        new WslGeminiProviderAdapter()
+        new WslGeminiProviderAdapter(),
+        new WslCodexProviderAdapter()
     ]);
 
     internal IReadOnlyList<IWslProviderAdapter> Adapters => adapters;
@@ -89,4 +90,22 @@ internal sealed class WslGeminiProviderAdapter : IWslProviderAdapter
 
     public string Uninstall(string configuration)
         => GeminiHookSettings.Uninstall(configuration);
+}
+
+internal sealed class WslCodexProviderAdapter : IWslProviderAdapter
+{
+    public string Id => "codex";
+    public string DisplayName => "Codex";
+    public string ReadConfigurationScript =>
+        "if [ -f \"$HOME/.codex/config.toml\" ]; then cat \"$HOME/.codex/config.toml\"; fi";
+    public string WriteConfigurationScript =>
+        "set -eu; umask 077; d=\"$HOME/.codex\"; f=\"$d/config.toml\"; b=\"$f.ccnotify-backup\"; " +
+        "mkdir -p \"$d\"; if [ -f \"$f\" ] && [ ! -f \"$b\" ]; then cp \"$f\" \"$b\"; fi; " +
+        "t=\"$d/.config-$$.tmp\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; mv \"$t\" \"$f\"; trap - EXIT";
+
+    public string Install(string? configuration, WslBridgeContext bridge)
+        => CodexNotifySettings.InstallWsl(configuration, bridge.CommandPath);
+
+    public string Uninstall(string configuration)
+        => CodexNotifySettings.Uninstall(configuration);
 }
