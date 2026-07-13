@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "eventId": "01900000-0000-7000-8000-000000000003",
+  "provider": "gemini",
+  "eventType": "failed",
+  "severity": "error",
+  "sessionId": "gemini-session-1",
+  "projectPath": "/Users/alex/src/shop",
+  "projectName": "shop",
+  "occurredAt": "2026-07-13T14:17:00Z",
+  "source": { "environment": "macos" },
+  "target": { "routingConfidence": "none" },
+  "message": "Gemini CLI reported an error"
+}

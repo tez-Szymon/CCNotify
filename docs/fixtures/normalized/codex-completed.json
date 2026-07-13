@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "eventId": "01900000-0000-7000-8000-000000000004",
+  "provider": "codex",
+  "eventType": "completed",
+  "severity": "informational",
+  "sessionId": "codex-thread-1",
+  "projectPath": "/Users/alex/src/shop",
+  "projectName": "shop",
+  "occurredAt": "2026-07-13T14:18:00Z",
+  "source": { "environment": "macos" },
+  "target": { "routingConfidence": "none" },
+  "message": "Codex finished the turn"
+}

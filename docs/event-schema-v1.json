@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ccnotify.pl/schemas/agent-event-v1.json",
+  "title": "CCNotify AgentEvent v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "provider",
+    "eventType",
+    "severity",
+    "sessionId",
+    "projectPath",
+    "projectName",
+    "occurredAt",
+    "source",
+    "target",
+    "message"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "eventId": { "type": "string", "format": "uuid" },
+    "provider": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,49}$"
+    },
+    "eventType": {
+      "enum": ["needs_action", "completed", "failed", "status"]
+    },
+    "severity": {
+      "enum": ["informational", "attention", "error"]
+    },
+    "sessionId": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "projectPath": { "type": "string", "minLength": 1, "maxLength": 4096 },
+    "projectName": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["environment"],
+      "properties": {
+        "environment": { "enum": ["macos", "windows", "wsl"] },
+        "distribution": { "type": "string", "minLength": 1, "maxLength": 100 }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["routingConfidence"],
+      "properties": {
+        "terminal": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tty": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "windowToken": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "routingConfidence": { "enum": ["none", "application", "window", "session"] }
+      }
+    },
+    "message": { "type": "string", "minLength": 1, "maxLength": 240 }
+  }
+}
