@@ -36,6 +36,10 @@ public static class WslBridgeScript
           set -- "$@" --wt-session "$WT_SESSION"
         fi
         printf '%s' "$payload" | "$@" >/dev/null 2>&1 || true
+        if [ "$provider" = "gemini" ]; then
+          # Gemini's command-hook protocol expects a JSON response.
+          printf '{}\n'
+        fi
         exit 0
         """;
 }

@@ -23,7 +23,8 @@ internal sealed class WslProviderRegistry
 
     internal static WslProviderRegistry Default() => new([
         new WslClaudeProviderAdapter(),
-        new WslOpenCodeProviderAdapter()
+        new WslOpenCodeProviderAdapter(),
+        new WslGeminiProviderAdapter()
     ]);
 
     internal IReadOnlyList<IWslProviderAdapter> Adapters => adapters;
@@ -70,4 +71,22 @@ internal sealed class WslOpenCodeProviderAdapter : IWslProviderAdapter
 
     public string Uninstall(string configuration)
         => OpenCodePlugin.IsManaged(configuration) ? "" : configuration;
+}
+
+internal sealed class WslGeminiProviderAdapter : IWslProviderAdapter
+{
+    public string Id => "gemini";
+    public string DisplayName => "Gemini CLI";
+    public string ReadConfigurationScript =>
+        "if [ -f \"$HOME/.gemini/settings.json\" ]; then cat \"$HOME/.gemini/settings.json\"; fi";
+    public string WriteConfigurationScript =>
+        "set -eu; umask 077; d=\"$HOME/.gemini\"; f=\"$d/settings.json\"; b=\"$f.ccnotify-backup\"; " +
+        "mkdir -p \"$d\"; if [ -f \"$f\" ] && [ ! -f \"$b\" ]; then cp \"$f\" \"$b\"; fi; " +
+        "t=\"$d/.settings-$$.tmp\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; mv \"$t\" \"$f\"; trap - EXIT";
+
+    public string Install(string? configuration, WslBridgeContext bridge)
+        => GeminiHookSettings.InstallWsl(configuration, bridge.CommandPath);
+
+    public string Uninstall(string configuration)
+        => GeminiHookSettings.Uninstall(configuration);
 }

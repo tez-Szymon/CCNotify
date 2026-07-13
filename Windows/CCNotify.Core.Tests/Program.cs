@@ -154,6 +154,10 @@ static void InstallGeminiHooks()
     var command = handlers[0]!["command"]!.GetValue<string>();
     Assert(command.StartsWith("\"C:\\Program Files\\CCNotify\\CCNotify.exe\"", StringComparison.Ordinal),
         "command should quote a Windows path with spaces");
+    var wsl = GeminiHookSettings.InstallWsl(null, "/home/test user's tools/ccnotify-wsl-hook");
+    var wslCommand = JsonNode.Parse(wsl)!["hooks"]!["Notification"]![0]!["hooks"]![0]!["command"]!.GetValue<string>();
+    Assert(wslCommand.StartsWith("'/home/test user'\"'\"'s tools/ccnotify-wsl-hook'", StringComparison.Ordinal),
+        "WSL command should use safe POSIX quoting");
 }
 
 static void UninstallGeminiHooks()
@@ -223,6 +227,8 @@ static void GenerateWslBridge()
     Assert(script.Contains("--linux-cwd \"$PWD\"", StringComparison.Ordinal), "WSL bridge should pass Linux cwd");
     Assert(script.Contains("--wt-session \"$WT_SESSION\"", StringComparison.Ordinal), "WSL bridge should pass terminal session");
     Assert(script.Contains(">/dev/null 2>&1 || true", StringComparison.Ordinal), "WSL bridge should fail open silently");
+    Assert(script.Contains("[ \"$provider\" = \"gemini\" ]", StringComparison.Ordinal) &&
+           script.Contains("printf '{}\\n'", StringComparison.Ordinal), "WSL bridge should answer Gemini with JSON");
 }
 
 static string FindRepositoryRoot()

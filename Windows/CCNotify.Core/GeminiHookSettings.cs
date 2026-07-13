@@ -10,12 +10,18 @@ public static class GeminiHookSettings
     private static readonly string[] ManagedEvents = ["Notification", "AfterAgent", "SessionEnd"];
 
     public static string Install(string? json, string executablePath)
+        => InstallCommand(json, $"\"{executablePath}\" --hook --provider gemini --source {Marker}");
+
+    public static string InstallWsl(string? json, string bridgePath)
+        => InstallCommand(json, $"{PosixQuote(bridgePath)} --provider gemini --source {Marker}");
+
+    private static string InstallCommand(string? json, string command)
     {
         var root = ParseRoot(json);
         var hooks = root["hooks"] as JsonObject ?? new JsonObject();
         root["hooks"] = hooks;
         RemoveOurs(hooks);
-        var handler = CreateHandler(executablePath);
+        var handler = CreateHandler(command);
 
         var notifications = hooks["Notification"] as JsonArray ?? new JsonArray();
         hooks["Notification"] = notifications;
@@ -76,11 +82,11 @@ public static class GeminiHookSettings
                ?? throw new InvalidDataException("Gemini CLI settings must contain a JSON object.");
     }
 
-    private static JsonObject CreateHandler(string executablePath) => new()
+    private static JsonObject CreateHandler(string command) => new()
     {
         ["type"] = "command",
         ["name"] = "CCNotify",
-        ["command"] = $"\"{executablePath}\" --hook --provider gemini --source {Marker}",
+        ["command"] = command,
         ["description"] = "Send a privacy-safe local attention event to CCNotify",
         ["timeout"] = 1000
     };
@@ -93,6 +99,9 @@ public static class GeminiHookSettings
            handler["command"]?.GetValue<string>() is { } command &&
            command.Contains("--provider gemini", StringComparison.Ordinal) &&
            command.Contains($"--source {Marker}", StringComparison.Ordinal);
+
+    private static string PosixQuote(string value)
+        => "'" + value.Replace("'", "'\"'\"'", StringComparison.Ordinal) + "'";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
