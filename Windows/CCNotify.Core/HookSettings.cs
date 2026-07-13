@@ -12,7 +12,6 @@ public static class HookSettings
         ["elicitation_dialog", "agent_needs_input", "agent_completed"];
     private static readonly string[] LifecycleEvents = ["PermissionRequest", "Stop", "StopFailure"];
     private static readonly string[] NativeEvents = ["Notification", .. LifecycleEvents];
-    private static readonly string[] LegacyMatchers = ["permission_prompt", "idle_prompt"];
 
     public static bool IsInstalled(string? json)
     {
@@ -31,10 +30,15 @@ public static class HookSettings
     public static bool IsWslInstalled(string? json)
     {
         var root = ParseRoot(json, throwOnInvalid: false);
-        var groups = root?["hooks"]?["Notification"] as JsonArray;
-        return groups is not null && LegacyMatchers.All(matcher => groups
-            .OfType<JsonObject>()
-            .Any(group => group["matcher"]?.GetValue<string>() == matcher && ContainsOurs(group, WslMarker)));
+        var hooks = root?["hooks"] as JsonObject;
+        if (hooks is null) return false;
+        var notifications = hooks["Notification"] as JsonArray;
+        if (notifications is null || !NotificationMatchers.All(matcher => notifications
+                .OfType<JsonObject>()
+                .Any(group => group["matcher"]?.GetValue<string>() == matcher && ContainsOurs(group, WslMarker))))
+            return false;
+        return LifecycleEvents.All(name => hooks[name] is JsonArray groups &&
+            groups.OfType<JsonObject>().Any(group => ContainsOurs(group, WslMarker)));
     }
 
     public static string Install(string? json, string executablePath)
@@ -69,22 +73,24 @@ public static class HookSettings
         var root = ParseRoot(json, throwOnInvalid: true)!;
         var hooks = root["hooks"] as JsonObject ?? new JsonObject();
         root["hooks"] = hooks;
-        var groups = hooks["Notification"] as JsonArray ?? new JsonArray();
-        hooks["Notification"] = groups;
-        foreach (var matcher in LegacyMatchers)
-        {
-            var group = groups.OfType<JsonObject>()
-                .FirstOrDefault(item => item["matcher"]?.GetValue<string>() == matcher);
-            if (group is null)
+        RemoveOurs(hooks, NativeEvents, WslMarker);
+
+        var notifications = hooks["Notification"] as JsonArray ?? new JsonArray();
+        hooks["Notification"] = notifications;
+        foreach (var matcher in NotificationMatchers)
+            notifications.Add(new JsonObject
             {
-                group = new JsonObject { ["matcher"] = matcher, ["hooks"] = new JsonArray() };
-                groups.Add(group);
-            }
-            var handlers = group["hooks"] as JsonArray ?? new JsonArray();
-            group["hooks"] = handlers;
-            foreach (var old in handlers.OfType<JsonObject>().Where(item => IsOurs(item, WslMarker)).ToList())
-                handlers.Remove(old);
-            handlers.Add(CreateHandler(executablePath, WslMarker, true, null));
+                ["matcher"] = matcher,
+                ["hooks"] = new JsonArray(CreateHandler(executablePath, WslMarker, false, "claude"))
+            });
+        foreach (var name in LifecycleEvents)
+        {
+            var groups = hooks[name] as JsonArray ?? new JsonArray();
+            hooks[name] = groups;
+            groups.Add(new JsonObject
+            {
+                ["hooks"] = new JsonArray(CreateHandler(executablePath, WslMarker, false, "claude"))
+            });
         }
         return root.ToJsonString(JsonOptions);
     }
@@ -93,7 +99,7 @@ public static class HookSettings
         => Uninstall(json, NativeEvents, Marker);
 
     public static string UninstallWsl(string? json)
-        => Uninstall(json, ["Notification"], WslMarker);
+        => Uninstall(json, NativeEvents, WslMarker);
 
     private static string Uninstall(string? json, IReadOnlyList<string> events, string marker)
     {

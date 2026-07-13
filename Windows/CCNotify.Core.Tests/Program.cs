@@ -286,10 +286,12 @@ static void InstallWslHook()
 {
     var installed = HookSettings.InstallWsl(null, "/mnt/c/Program Files/CCNotify/CCNotify.exe");
     var root = JsonNode.Parse(installed)!;
-    Assert(HookSettings.IsWslInstalled(installed), "both WSL handlers should be present");
+    Assert(HookSettings.IsWslInstalled(installed), "rich WSL handlers should be present");
     var handler = root["hooks"]!["Notification"]![0]!["hooks"]![0]!;
-    Assert(handler["command"]!.GetValue<string>().EndsWith("CCNotify.exe"), "WSL hook should call the Windows executable directly");
-    Assert(handler["args"]!.AsArray().Any(value => value!.GetValue<string>() == "--from-wsl"), "WSL hook should mark forwarded events");
+    Assert(handler["command"]!.GetValue<string>().EndsWith("CCNotify.exe"), "WSL hook should call the shared bridge");
+    Assert(handler["args"]!.AsArray().Any(value => value!.GetValue<string>() == "claude"), "WSL hook should select Claude");
+    Assert(root["hooks"]!["PermissionRequest"] is not null, "WSL should install permission lifecycle hooks");
+    Assert(root["hooks"]!["StopFailure"] is not null, "WSL should install failure lifecycle hooks");
     Assert(!HookSettings.IsWslInstalled(HookSettings.UninstallWsl(installed)), "WSL uninstall should remove its handlers");
 }
 
