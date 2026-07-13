@@ -14,58 +14,52 @@ public enum HookSettingsError: LocalizedError {
 public enum HookSettings {
     public static let marker = "ccnotify"
 
+    private static let notificationMatchers = [
+        "elicitation_dialog",
+        "agent_needs_input",
+        "agent_completed"
+    ]
+    private static let lifecycleEvents = ["PermissionRequest", "Stop", "StopFailure"]
+    private static let managedEvents = ["Notification"] + lifecycleEvents
+
     public static func installing(in data: Data?, executablePath: String) throws -> Data {
         var root = try rootObject(from: data)
         var hooks = root["hooks"] as? [String: Any] ?? [:]
-        var notificationGroups = hooks["Notification"] as? [[String: Any]] ?? []
 
-        for matcher in ["permission_prompt", "idle_prompt"] {
-            if let index = notificationGroups.firstIndex(where: { $0["matcher"] as? String == matcher }) {
-                var group = notificationGroups[index]
-                var handlers = group["hooks"] as? [[String: Any]] ?? []
-                if !handlers.contains(where: isCCNotifyHandler) {
-                    handlers.append(handler(executablePath: executablePath))
-                }
-                group["hooks"] = handlers
-                notificationGroups[index] = group
-            } else {
-                notificationGroups.append([
-                    "matcher": matcher,
-                    "hooks": [handler(executablePath: executablePath)]
-                ])
-            }
+        // Migrate legacy permission_prompt/idle_prompt Notification handlers to
+        // precise lifecycle hooks. Other handlers in those groups are retained.
+        hooks = removingManagedHandlers(from: hooks)
+
+        var notificationGroups = hooks["Notification"] as? [[String: Any]] ?? []
+        for matcher in notificationMatchers {
+            notificationGroups.append([
+                "matcher": matcher,
+                "hooks": [handler(executablePath: executablePath)]
+            ])
+        }
+        hooks["Notification"] = notificationGroups
+
+        for event in lifecycleEvents {
+            var groups = hooks[event] as? [[String: Any]] ?? []
+            groups.append(["hooks": [handler(executablePath: executablePath)]])
+            hooks[event] = groups
         }
 
-        hooks["Notification"] = notificationGroups
         root["hooks"] = hooks
-        return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        return try serialize(root)
     }
 
     public static func uninstalling(from data: Data?) throws -> Data {
         var root = try rootObject(from: data)
-        guard var hooks = root["hooks"] as? [String: Any] else {
+        guard let hooks = root["hooks"] as? [String: Any] else {
             return try serialize(root)
         }
 
-        let groups = hooks["Notification"] as? [[String: Any]] ?? []
-        let cleanedGroups = groups.compactMap { original -> [String: Any]? in
-            var group = original
-            let handlers = (group["hooks"] as? [[String: Any]] ?? []).filter { !isCCNotifyHandler($0) }
-            guard !handlers.isEmpty else { return nil }
-            group["hooks"] = handlers
-            return group
-        }
-
-        if cleanedGroups.isEmpty {
-            hooks.removeValue(forKey: "Notification")
-        } else {
-            hooks["Notification"] = cleanedGroups
-        }
-
-        if hooks.isEmpty {
+        let cleaned = removingManagedHandlers(from: hooks)
+        if cleaned.isEmpty {
             root.removeValue(forKey: "hooks")
         } else {
-            root["hooks"] = hooks
+            root["hooks"] = cleaned
         }
         return try serialize(root)
     }
@@ -75,21 +69,46 @@ public enum HookSettings {
             let data,
             let object = try? JSONSerialization.jsonObject(with: data),
             let root = object as? [String: Any],
-            let hooks = root["hooks"] as? [String: Any],
-            let groups = hooks["Notification"] as? [[String: Any]]
+            let hooks = root["hooks"] as? [String: Any]
         else {
             return false
         }
 
-        let installedMatchers = Set(groups.compactMap { group -> String? in
+        let notificationGroups = hooks["Notification"] as? [[String: Any]] ?? []
+        let installedMatchers = Set(notificationGroups.compactMap { group -> String? in
             guard
                 let matcher = group["matcher"] as? String,
-                let handlers = group["hooks"] as? [[String: Any]],
-                handlers.contains(where: isCCNotifyHandler)
+                containsManagedHandler(group)
             else { return nil }
             return matcher
         })
-        return installedMatchers.isSuperset(of: ["permission_prompt", "idle_prompt"])
+        guard installedMatchers.isSuperset(of: notificationMatchers) else { return false }
+
+        return lifecycleEvents.allSatisfy { event in
+            let groups = hooks[event] as? [[String: Any]] ?? []
+            return groups.contains(where: containsManagedHandler)
+        }
+    }
+
+    private static func removingManagedHandlers(from original: [String: Any]) -> [String: Any] {
+        var hooks = original
+        for event in managedEvents {
+            let groups = hooks[event] as? [[String: Any]] ?? []
+            let cleaned = groups.compactMap { originalGroup -> [String: Any]? in
+                var group = originalGroup
+                let handlers = (group["hooks"] as? [[String: Any]] ?? [])
+                    .filter { !isManagedHandler($0) }
+                guard !handlers.isEmpty else { return nil }
+                group["hooks"] = handlers
+                return group
+            }
+            if cleaned.isEmpty {
+                hooks.removeValue(forKey: event)
+            } else {
+                hooks[event] = cleaned
+            }
+        }
+        return hooks
     }
 
     private static func rootObject(from data: Data?) throws -> [String: Any] {
@@ -105,17 +124,25 @@ public enum HookSettings {
         [
             "type": "command",
             "command": executablePath,
-            "args": ["--hook", "--source", marker],
+            "args": ["--hook", "--provider", "claude", "--source", marker],
             "timeout": 5
         ]
     }
 
-    private static func isCCNotifyHandler(_ handler: [String: Any]) -> Bool {
+    private static func containsManagedHandler(_ group: [String: Any]) -> Bool {
+        let handlers = group["hooks"] as? [[String: Any]] ?? []
+        return handlers.contains(where: isManagedHandler)
+    }
+
+    private static func isManagedHandler(_ handler: [String: Any]) -> Bool {
         guard let args = handler["args"] as? [String] else { return false }
         return args.contains("--source") && args.contains(marker)
     }
 
     private static func serialize(_ root: [String: Any]) throws -> Data {
-        try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try JSONSerialization.data(
+            withJSONObject: root,
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        )
     }
 }

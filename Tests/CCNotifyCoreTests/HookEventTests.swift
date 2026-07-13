@@ -12,13 +12,31 @@ import Testing
     }
     """.data(using: .utf8))
 
-    let event = try #require(HookEvent(hookPayload: payload, tty: "/dev/ttys002"))
+    let event = try #require(ClaudeEventNormalizer.normalize(
+        payload: payload,
+        target: .init(tty: "/dev/ttys002", routingConfidence: .session)
+    ))
     #expect(event.sessionID == "session-123")
     #expect(event.projectName == "Project")
     #expect(event.tty == "/dev/ttys002")
     #expect(event.provider == .claude)
     #expect(event.eventType == .needsAction)
     #expect(event.title == "Claude Code needs attention")
+}
+
+@Test(arguments: [
+    ("permission-request.json", AgentEventType.needsAction),
+    ("stop.json", AgentEventType.completed),
+    ("stop-failure.json", AgentEventType.failed)
+])
+func normalizesClaudeLifecycleFixtures(fileName: String, expectedType: AgentEventType) throws {
+    let repository = repositoryURL()
+    let fixture = repository.appendingPathComponent("docs/fixtures/providers/claude/\(fileName)")
+    let event = try #require(ClaudeEventNormalizer.normalize(payload: Data(contentsOf: fixture)))
+
+    #expect(event.provider == .claude)
+    #expect(event.eventType == expectedType)
+    #expect(!event.message.contains("Sensitive"))
 }
 
 @Test func propertyListRoundTrip() throws {
@@ -40,10 +58,7 @@ import Testing
 }
 
 @Test func normalizedFixtureRoundTrip() throws {
-    let repository = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
+    let repository = repositoryURL()
     let fixture = repository.appendingPathComponent("docs/fixtures/normalized/claude-needs-action.json")
     let decoded = try JSONDecoder().decode(AgentEvent.self, from: Data(contentsOf: fixture))
 
@@ -54,6 +69,13 @@ import Testing
 
     let roundTrip = try JSONDecoder().decode(AgentEvent.self, from: JSONEncoder().encode(decoded))
     #expect(roundTrip == decoded)
+}
+
+private func repositoryURL() -> URL {
+    URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
 }
 
 @Test func providerIdentifierIsForwardCompatible() throws {

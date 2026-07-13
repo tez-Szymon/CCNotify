@@ -7,8 +7,8 @@ struct ClaudeProviderAdapter: ProviderAdapter {
     let descriptor = ProviderDescriptor(
         id: .claude,
         displayName: AgentProvider.claude.displayName,
-        capabilities: [.needsAction, .completion],
-        capabilityLevel: .actionAndCompletion
+        capabilities: [.needsAction, .completion, .failure, .status],
+        capabilityLevel: .rich
     )
 
     var settingsURL: URL {
@@ -41,7 +41,12 @@ struct ClaudeProviderAdapter: ProviderAdapter {
     }
 
     func normalize(payload: Data, context: ProviderEventContext) -> AgentEvent? {
-        AgentEvent(hookPayload: payload, tty: context.tty)
+        ClaudeEventNormalizer.normalize(
+            payload: payload,
+            target: context.target,
+            source: context.source,
+            occurredAt: context.occurredAt
+        )
     }
 
     private var backupURL: URL {

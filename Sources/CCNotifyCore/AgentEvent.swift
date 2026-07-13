@@ -305,8 +305,8 @@ public extension AgentEventType {
     }
 }
 
-// Compatibility layer for the existing Claude-only macOS app. Provider
-// normalizers replace this initializer in the next implementation step.
+// Compatibility labels used by the existing UI and mobile relay while those
+// surfaces migrate to the neutral event vocabulary.
 public extension AgentEvent {
     init(
         id: UUID = UUID(),
@@ -327,29 +327,6 @@ public extension AgentEvent {
             occurredAt: receivedAt,
             target: .init(tty: tty, routingConfidence: tty == nil ? .none : .session),
             message: message
-        )
-    }
-
-    init?(hookPayload: Data, tty: String?) {
-        guard
-            let object = try? JSONSerialization.jsonObject(with: hookPayload),
-            let payload = object as? [String: Any],
-            let sessionID = payload["session_id"] as? String,
-            let workingDirectory = payload["cwd"] as? String
-        else {
-            return nil
-        }
-
-        let notificationType = payload["notification_type"] as? String ?? "unknown"
-        let fallbackMessage = notificationType == "permission_prompt"
-            ? "Claude Code needs your permission to continue."
-            : "Claude Code has finished and is waiting for your next prompt."
-        self.init(
-            sessionID: sessionID,
-            workingDirectory: workingDirectory,
-            notificationType: notificationType,
-            message: payload["message"] as? String ?? fallbackMessage,
-            tty: tty
         )
     }
 

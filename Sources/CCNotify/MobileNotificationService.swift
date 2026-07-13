@@ -93,6 +93,7 @@ final class MobileNotificationService: ObservableObject {
     }
 
     func handle(_ event: HookEvent) {
+        guard event.eventType != .status else { return }
         guard enabled, credentials != nil else { return }
 
         Task { [weak self] in
