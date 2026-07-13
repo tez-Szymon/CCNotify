@@ -12,6 +12,9 @@ var tests = new (string Name, Action Run)[]
     ("normalizes Gemini fixtures", NormalizeGeminiFixtures),
     ("installs Gemini hooks idempotently", InstallGeminiHooks),
     ("uninstalls only managed Gemini hooks", UninstallGeminiHooks),
+    ("normalizes Codex completion", NormalizeCodexCompletion),
+    ("round-trips existing Codex notify", RoundTripCodexNotify),
+    ("keeps profile Codex notify untouched", PreserveProfileCodexNotify),
     ("parses hook payload", ParseHookPayload),
     ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
@@ -158,6 +161,55 @@ static void UninstallGeminiHooks()
     Assert(removed.Contains("cleanup", StringComparison.Ordinal), "third-party Gemini hooks should remain");
 }
 
+static void NormalizeCodexCompletion()
+{
+    var path = Path.Combine(FindRepositoryRoot(), "docs", "fixtures", "providers", "codex", "agent-turn-complete.json");
+    var agentEvent = CodexEventNormalizer.Normalize(
+        File.ReadAllText(path),
+        new AgentEventTarget(null, null, "42", RoutingConfidence.Window),
+        new AgentEventSource(AgentEnvironment.Windows));
+    if (agentEvent is not { Provider: "codex", EventType: AgentEventType.Completed })
+        throw new InvalidOperationException("Codex completion should normalize");
+    Assert(!agentEvent.Message.Contains("Sensitive", StringComparison.Ordinal),
+        "Codex content fields must not be forwarded");
+}
+
+static void RoundTripCodexNotify()
+{
+    const string original = """
+    model = "gpt-5"
+    notify = [
+      "C:\\Program Files\\Other Notifier\\notify.exe",
+      '--literal-argument', # preserve this comment
+    ]
+
+    [tui]
+    notifications = ["agent-turn-complete"]
+    """;
+    var installed = CodexNotifySettings.Install(original, @"C:\Program Files\CCNotify\CCNotify.exe");
+    Assert(CodexNotifySettings.IsInstalled(installed), "Codex notify should be installed");
+    Assert(installed.Contains("--forward-notify", StringComparison.Ordinal), "existing notifier should be forwarded");
+    Assert(CodexNotifySettings.Uninstall(installed) == original, "uninstall should restore exact TOML");
+    var repaired = CodexNotifySettings.Install(installed, @"C:\New Path\CCNotify.exe");
+    Assert(repaired.Split(CodexNotifySettings.BeginMarker).Length == 2, "repair should keep one managed block");
+    Assert(repaired.Contains("C:\\\\New Path", StringComparison.Ordinal), "repair should update executable path");
+}
+
+static void PreserveProfileCodexNotify()
+{
+    const string original = """
+    [profiles.work]
+    notify = ["profile-only"]
+    model = "gpt-5"
+    """;
+    var installed = CodexNotifySettings.Install(original, @"C:\CCNotify.exe");
+    Assert(installed.Contains("notify = [\"profile-only\"]", StringComparison.Ordinal),
+        "profile-scoped notify should remain untouched");
+    Assert(CodexNotifySettings.Uninstall(installed) == original, "profile config should round trip");
+    AssertThrows<InvalidDataException>(() => CodexNotifySettings.Install("notify = command\n", @"C:\CCNotify.exe"),
+        "unsupported top-level notify should be rejected");
+}
+
 static string FindRepositoryRoot()
 {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -240,4 +292,11 @@ static void WslRepairUpdatesPath()
 static void Assert(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static void AssertThrows<T>(Action action, string message) where T : Exception
+{
+    try { action(); }
+    catch (T) { return; }
+    throw new InvalidOperationException(message);
 }

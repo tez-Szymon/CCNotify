@@ -70,7 +70,8 @@ internal sealed class ProviderRegistry
     internal static ProviderRegistry Windows() => new([
         new ClaudeProviderAdapter(),
         new OpenCodeProviderAdapter(),
-        new GeminiProviderAdapter()
+        new GeminiProviderAdapter(),
+        new CodexProviderAdapter()
     ]);
 
     internal IReadOnlyList<IProviderAdapter> Adapters => adapters;
