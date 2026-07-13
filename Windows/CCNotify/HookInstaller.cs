@@ -7,8 +7,10 @@ internal sealed class ClaudeProviderAdapter : IProviderAdapter
     public ProviderDescriptor Descriptor { get; } = new(
         "claude",
         "Claude Code",
-        new HashSet<ProviderCapability>([ProviderCapability.NeedsAction, ProviderCapability.Completion]),
-        ProviderCapabilityLevel.ActionAndCompletion);
+        new HashSet<ProviderCapability>([
+            ProviderCapability.NeedsAction, ProviderCapability.Completion,
+            ProviderCapability.Failure, ProviderCapability.Status]),
+        ProviderCapabilityLevel.Rich);
 
     internal string SettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
@@ -32,18 +34,7 @@ internal sealed class ClaudeProviderAdapter : IProviderAdapter
 
     public AgentEvent? Normalize(string payload, ProviderEventContext context)
     {
-        var legacy = HookEvent.FromHookPayload(payload, context.TargetWindow,
-            context.Source.Environment == AgentEnvironment.Wsl);
-        if (legacy is null) return null;
-        var type = legacy.NotificationType == "permission_prompt"
-            ? AgentEventType.NeedsAction
-            : AgentEventType.Completed;
-        var message = type == AgentEventType.NeedsAction
-            ? "Claude Code needs permission to continue."
-            : "Claude Code finished and is ready for your next prompt.";
-        return AgentEvent.Create(
-            "claude", type, legacy.SessionId, legacy.WorkingDirectory, message,
-            context.Source, context.Target, legacy.Id, legacy.ReceivedAt);
+        return ClaudeEventNormalizer.Normalize(payload, context.Target, context.Source);
     }
 
     private void AtomicWrite(string contents)

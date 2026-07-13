@@ -5,6 +5,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("decodes shared AgentEvent fixtures", DecodeSharedAgentEventFixtures),
     ("round-trips AgentEvent wire values", RoundTripAgentEvent),
+    ("normalizes Claude lifecycle fixtures", NormalizeClaudeFixtures),
     ("parses hook payload", ParseHookPayload),
     ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
@@ -49,6 +50,27 @@ static void RoundTripAgentEvent()
     Assert(agentEvent.ProviderDisplayName == "future-cli", "provider identifiers should be open-ended");
 }
 
+static void NormalizeClaudeFixtures()
+{
+    var directory = Path.Combine(FindRepositoryRoot(), "docs", "fixtures", "providers", "claude");
+    var expected = new Dictionary<string, AgentEventType>
+    {
+        ["permission-request.json"] = AgentEventType.NeedsAction,
+        ["stop.json"] = AgentEventType.Completed,
+        ["stop-failure.json"] = AgentEventType.Failed
+    };
+    foreach (var item in expected)
+    {
+        var agentEvent = ClaudeEventNormalizer.Normalize(
+            File.ReadAllText(Path.Combine(directory, item.Key)),
+            new AgentEventTarget(null, null, "42", RoutingConfidence.Window),
+            new AgentEventSource(AgentEnvironment.Windows));
+        Assert(agentEvent?.EventType == item.Value, $"{item.Key} should normalize to {item.Value}");
+        Assert(!agentEvent!.Message.Contains("Sensitive", StringComparison.Ordinal),
+            "content-bearing fields must not be forwarded");
+    }
+}
+
 static string FindRepositoryRoot()
 {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -85,7 +107,10 @@ static void InstallPreservesSettings()
     var root = JsonNode.Parse(installed)!.AsObject();
     Assert(root["theme"]!.GetValue<string>() == "dark", "unrelated settings should remain");
     Assert(HookSettings.IsInstalled(installed), "both CCNotify handlers should be present");
-    Assert(root["hooks"]!["Notification"]!.AsArray().Count == 3, "existing hook group should remain");
+    Assert(root["hooks"]!["Notification"]!.AsArray().Count == 4, "existing hook group should remain");
+    Assert(root["hooks"]!["PermissionRequest"] is not null, "permission lifecycle hook should be installed");
+    Assert(root["hooks"]!["Stop"] is not null, "completion lifecycle hook should be installed");
+    Assert(root["hooks"]!["StopFailure"] is not null, "failure lifecycle hook should be installed");
 }
 
 static void InstallIsIdempotent()
@@ -93,7 +118,7 @@ static void InstallIsIdempotent()
     var once = HookSettings.Install(null, @"C:\Apps\CCNotify.exe");
     var twice = HookSettings.Install(once, @"C:\Apps\CCNotify.exe");
     var groups = JsonNode.Parse(twice)!["hooks"]!["Notification"]!.AsArray();
-    Assert(groups.Count == 2, "repair should not duplicate groups");
+    Assert(groups.Count == 3, "repair should not duplicate groups");
     Assert(groups.All(group => group!["hooks"]!.AsArray().Count == 1), "repair should not duplicate handlers");
 }
 
