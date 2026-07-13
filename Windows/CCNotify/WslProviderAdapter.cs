@@ -21,7 +21,10 @@ internal sealed class WslProviderRegistry
     internal WslProviderRegistry(IEnumerable<IWslProviderAdapter> adapters)
         => this.adapters = adapters.ToArray();
 
-    internal static WslProviderRegistry Default() => new([new WslClaudeProviderAdapter()]);
+    internal static WslProviderRegistry Default() => new([
+        new WslClaudeProviderAdapter(),
+        new WslOpenCodeProviderAdapter()
+    ]);
 
     internal IReadOnlyList<IWslProviderAdapter> Adapters => adapters;
 }
@@ -42,4 +45,29 @@ internal sealed class WslClaudeProviderAdapter : IWslProviderAdapter
 
     public string Uninstall(string configuration)
         => HookSettings.UninstallWsl(configuration);
+}
+
+internal sealed class WslOpenCodeProviderAdapter : IWslProviderAdapter
+{
+    public string Id => "opencode";
+    public string DisplayName => "OpenCode";
+    public string ReadConfigurationScript =>
+        "f=\"${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/ccnotify.js\"; if [ -f \"$f\" ]; then cat \"$f\"; fi";
+    public string WriteConfigurationScript =>
+        "set -eu; umask 077; d=\"${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins\"; f=\"$d/ccnotify.js\"; " +
+        "mkdir -p \"$d\"; t=\"$d/.ccnotify-$$.tmp\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; " +
+        "if [ ! -s \"$t\" ]; then rm -f \"$f\" \"$t\"; trap - EXIT; exit 0; fi; " +
+        "if [ -f \"$f\" ] && [ ! -f \"$f.ccnotify-backup\" ]; then cp \"$f\" \"$f.ccnotify-backup\"; fi; " +
+        "mv \"$t\" \"$f\"; trap - EXIT";
+
+    public string Install(string? configuration, WslBridgeContext bridge)
+    {
+        if (!string.IsNullOrEmpty(configuration) && !OpenCodePlugin.IsManaged(configuration))
+            throw new InvalidOperationException(
+                "The OpenCode plugin path is occupied by a file not managed by CCNotify.");
+        return OpenCodePlugin.Contents(bridge.CommandPath);
+    }
+
+    public string Uninstall(string configuration)
+        => OpenCodePlugin.IsManaged(configuration) ? "" : configuration;
 }

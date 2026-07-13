@@ -112,6 +112,9 @@ static void GenerateOpenCodePlugin()
     var executableLine = plugin.Split('\n').First(line => line.StartsWith("const executable = ", StringComparison.Ordinal));
     var encoded = executableLine["const executable = ".Length..];
     Assert(JsonSerializer.Deserialize<string>(encoded) == executable, "Windows path should be JS-safe");
+    var wslPlugin = OpenCodePlugin.Contents("/home/test user/.local/bin/ccnotify-wsl-hook");
+    Assert(wslPlugin.Contains("\"--provider\", \"opencode\"", StringComparison.Ordinal),
+        "WSL plugin should select OpenCode through the shared bridge");
 }
 
 static void NormalizeGeminiFixtures()
