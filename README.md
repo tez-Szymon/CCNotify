@@ -1,6 +1,6 @@
 # CCNotify
 
-CCNotify is a native macOS and Windows tray app that shows a clickable banner when a Claude Code session needs attention. Clicking the banner returns you to the originating terminal.
+CCNotify is a native macOS and Windows attention router for Claude Code, OpenCode, Gemini CLI, and Codex. It normalizes each CLI's local events into one privacy-safe format and shows a clickable banner that returns you to the originating terminal.
 
 It can also deliver the same attention alerts to an iPhone through an installable web app. This route uses standards-based iOS Web Push, so neither the developer nor the user needs a paid Apple Developer account.
 
@@ -18,7 +18,7 @@ It can also deliver the same attention alerts to an iPhone through an installabl
 ## Requirements
 
 - macOS 13 or newer, or Windows 10/11
-- Claude Code with hook support
+- At least one supported agent CLI: Claude Code, OpenCode, Gemini CLI, or Codex
 - Terminal.app on macOS, or a Windows console host
 - iOS 16.4 or newer for optional iPhone notifications
 
@@ -40,7 +40,7 @@ From PowerShell with the .NET 8 SDK installed:
 dotnet run --project Windows/CCNotify/CCNotify.csproj
 ```
 
-Use the tray icon to install the Claude Code hook and optionally enable launch at login. The Windows app supports Windows Terminal, PowerShell, Command Prompt, and other console hosts; it records the originating foreground window when the hook runs and restores it when the banner is clicked.
+Use the tray icon or Helper to install or repair individual CLI adapters and optionally enable launch at login. The Windows app supports Windows Terminal, PowerShell, Command Prompt, and other console hosts; it records the originating foreground window when the hook runs and restores it when the banner is clicked.
 
 To produce a self-contained installer and portable zip that do not require .NET on the destination PC, install [Inno Setup 6.3 or newer](https://jrsoftware.org/isinfo.php), then run:
 
@@ -49,7 +49,7 @@ To produce a self-contained installer and portable zip that do not require .NET 
 .\scripts\build-windows.ps1 -Runtime win-arm64
 ```
 
-The installer is written to `dist/CCNotify-0.2.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the Claude Code hook, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
+The installer is written to `dist/CCNotify-0.2.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the supported CLI adapters, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
 
 Release workflow artifacts contain only the self-contained installer to avoid
 shipping a second copy of the bundled .NET runtime. Local builds still create the
@@ -95,18 +95,20 @@ On Windows, run the equivalent commands from the extracted app directory:
 .\CCNotify.exe --uninstall-hook
 ```
 
-CCNotify adds `permission_prompt` and `idle_prompt` handlers to `~/.claude/settings.json`. Existing settings and hooks are preserved. A backup is created as `settings.json.ccnotify-backup` before the first change.
+Each adapter uses the CLI's supported local extension point: Claude lifecycle hooks, an OpenCode plugin, Gemini command hooks, or Codex `notify`. Existing settings, third-party hooks, plugins, and prior Codex notification commands are preserved. Managed configuration is marked, written atomically, and backed up before its first change.
 
-## WSL (Claude Code inside WSL)
+## WSL
 
 The Windows installer can configure all installed WSL distributions automatically.
 Leave **Configure CCNotify for installed WSL distributions** selected in the setup
 wizard. You can also configure WSL later from **Helper…** or the tray menu.
 
-The hook in each distribution calls the Windows `CCNotify.exe` directly through
-WSL interop. No Python dependency or manually launched Linux script is required.
-Existing Claude Code settings and hooks are preserved, and uninstalling CCNotify
-removes only its own WSL handlers.
+CCNotify detects Claude Code, OpenCode, Gemini CLI, and Codex independently in
+each distribution. Every detected provider uses one shared, fail-open bridge that
+calls the Windows `CCNotify.exe` through WSL interop and forwards the distribution,
+Linux working directory, and Windows Terminal session. No Python dependency or
+manually launched Linux process is required. Existing provider configuration is
+preserved, and uninstall removes only entries owned by CCNotify.
 
 This requires an existing WSL distribution with interop enabled (the default).
 The scripts under `Linux/` remain available only as a manual fallback for older

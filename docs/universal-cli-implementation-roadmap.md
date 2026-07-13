@@ -40,7 +40,16 @@ Exit criteria:
 
 ## Stage 2 — Windows native app
 
-Implement in this exact commit order:
+Implemented in the planned commit order:
+
+- `6ea4a2d` — C# AgentEvent v1 parity and normalized fixture decoding;
+- `e8d7ff1` — provider registry, neutral named-pipe ingress, and generic UI;
+- `4bdc0c0` — rich Claude Code lifecycle adapter;
+- `0588498` — managed OpenCode plugin adapter;
+- `4204cb2` — Gemini CLI command-hook adapter;
+- `a70a12b` — Codex completion adapter with previous-notify forwarding.
+
+Implementation units:
 
 1. **Windows core parity**
    - add the C# `AgentEvent` v1 model and enums/value objects;
@@ -74,9 +83,20 @@ Implement in this exact commit order:
 
 Each provider item above is a separate commit.
 
+The code-level routing contract and captured `HWND` are covered. A signed build
+still needs live smoke verification on Windows Terminal, PowerShell, Command
+Prompt, and an IDE terminal before release.
+
 ## Stage 3 — WSL bridge
 
 WSL remains an adapter environment, not a third desktop application:
+
+- `9fade71` — provider-neutral, metadata-aware, fail-open bridge registry;
+- `4295f66` — rich Claude Code WSL adapter;
+- `7eead33` — managed OpenCode WSL plugin;
+- `2484471` — Gemini CLI WSL hooks and required JSON response;
+- `592362c` — Codex WSL notify with previous-command forwarding;
+- `3228d47` — provider detection, interop checks, and per-distribution status.
 
 1. **Generic bridge base**
    - add `--provider`, distribution, Linux cwd, `WT_SESSION`, and source metadata;
@@ -94,6 +114,10 @@ WSL remains an adapter environment, not a third desktop application:
 
 The generic bridge is one commit; every provider integration is a separate
 commit. Windows owns notification UI, routing, policy, inbox, and mobile relay.
+
+Configuration transforms and bridge generation are covered by cross-platform
+tests. Ubuntu and Debian smoke tests remain a release gate because this branch
+was built on macOS without a live WSL host.
 
 ## Stage 4 — policy, routing, and inbox
 
