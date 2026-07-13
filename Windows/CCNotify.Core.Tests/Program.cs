@@ -3,6 +3,8 @@ using CCNotify.Core;
 
 var tests = new (string Name, Action Run)[]
 {
+    ("decodes shared AgentEvent fixtures", DecodeSharedAgentEventFixtures),
+    ("round-trips AgentEvent wire values", RoundTripAgentEvent),
     ("parses hook payload", ParseHookPayload),
     ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
@@ -16,6 +18,47 @@ foreach (var test in tests)
 {
     test.Run();
     Console.WriteLine($"PASS {test.Name}");
+}
+
+static void DecodeSharedAgentEventFixtures()
+{
+    var fixtureDirectory = Path.Combine(FindRepositoryRoot(), "docs", "fixtures", "normalized");
+    var expectedProviders = new HashSet<string>(["claude", "opencode", "gemini", "codex"]);
+    foreach (var path in Directory.GetFiles(fixtureDirectory, "*.json"))
+    {
+        var agentEvent = AgentEventJson.Deserialize(File.ReadAllText(path));
+        Assert(agentEvent is not null, $"{Path.GetFileName(path)} should decode");
+        Assert(agentEvent!.SchemaVersion == 1, "schema version should match");
+        Assert(expectedProviders.Remove(agentEvent.Provider), "provider should be represented once");
+        Assert(AgentEventJson.Deserialize(AgentEventJson.Serialize(agentEvent)) == agentEvent,
+            "fixture should survive a JSON round trip");
+    }
+    Assert(expectedProviders.Count == 0, "all provider fixtures should be covered");
+}
+
+static void RoundTripAgentEvent()
+{
+    var agentEvent = AgentEvent.Create(
+        "future-cli", AgentEventType.NeedsAction, "session", @"C:\work\demo",
+        "Future CLI needs input.", new AgentEventSource(AgentEnvironment.Windows),
+        new AgentEventTarget("windows-terminal", null, "42", RoutingConfidence.Window));
+    var json = AgentEventJson.Serialize(agentEvent);
+    Assert(json.Contains("\"eventType\":\"needs_action\"", StringComparison.Ordinal),
+        "event type should use the v1 wire value");
+    Assert(AgentEventJson.Deserialize(json) == agentEvent, "event should round trip");
+    Assert(agentEvent.ProviderDisplayName == "future-cli", "provider identifiers should be open-ended");
+}
+
+static string FindRepositoryRoot()
+{
+    var directory = new DirectoryInfo(AppContext.BaseDirectory);
+    while (directory is not null)
+    {
+        if (File.Exists(Path.Combine(directory.FullName, "docs", "event-schema-v1.json")))
+            return directory.FullName;
+        directory = directory.Parent;
+    }
+    throw new DirectoryNotFoundException("Could not locate the CCNotify repository root.");
 }
 
 static void ParseHookPayload()
