@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>CCNotify na iOS — podsumowanie analizy</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --surface: rgba(255, 255, 255, 0.92);
+      --surface-strong: #ffffff;
+      --text: #162033;
+      --muted: #61708a;
+      --line: #dfe5ef;
+      --blue: #2764e7;
+      --blue-soft: #e9f0ff;
+      --green: #13795b;
+      --green-soft: #e2f6ee;
+      --amber: #9a5b08;
+      --amber-soft: #fff0cf;
+      --red: #b3261e;
+      --red-soft: #ffe8e6;
+      --violet: #7147d6;
+      --violet-soft: #f0eaff;
+      --shadow: 0 18px 50px rgba(30, 49, 83, 0.08);
+      --radius: 20px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 10% 0%, rgba(39, 100, 231, 0.13), transparent 28rem),
+        radial-gradient(circle at 90% 15%, rgba(113, 71, 214, 0.10), transparent 24rem),
+        var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+
+    a { color: var(--blue); }
+    a:hover { text-decoration-thickness: 2px; }
+
+    .shell {
+      width: min(1160px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 32px 0 64px;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: clamp(28px, 6vw, 64px);
+      color: white;
+      background: linear-gradient(135deg, #172a54 0%, #2358c8 58%, #7147d6 120%);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 320px;
+      height: 320px;
+      right: -80px;
+      bottom: -170px;
+      border: 48px solid rgba(255, 255, 255, 0.08);
+      border-radius: 50%;
+    }
+
+    .eyebrow {
+      margin: 0 0 14px;
+      font-size: 0.78rem;
+      font-weight: 750;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.8;
+    }
+
+    h1 {
+      max-width: 820px;
+      margin: 0;
+      font-size: clamp(2.1rem, 6vw, 4.6rem);
+      line-height: 0.98;
+      letter-spacing: -0.055em;
+    }
+
+    .lead {
+      max-width: 760px;
+      margin: 24px 0 0;
+      color: rgba(255, 255, 255, 0.84);
+      font-size: clamp(1rem, 2vw, 1.22rem);
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 28px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.10);
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 650;
+      backdrop-filter: blur(8px);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 28px;
+      margin-top: 28px;
+      align-items: start;
+    }
+
+    nav {
+      position: sticky;
+      top: 20px;
+      padding: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+
+    nav strong {
+      display: block;
+      margin: 0 0 10px;
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    nav a {
+      display: block;
+      padding: 8px 10px;
+      color: var(--text);
+      border-radius: 9px;
+      text-decoration: none;
+      font-size: 0.92rem;
+    }
+
+    nav a:hover { background: var(--blue-soft); color: var(--blue); }
+
+    main { min-width: 0; }
+
+    section {
+      padding: clamp(22px, 4vw, 38px);
+      margin-bottom: 22px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.45rem, 3vw, 2rem);
+      letter-spacing: -0.035em;
+    }
+
+    h3 { margin: 22px 0 8px; font-size: 1.05rem; }
+    p { margin: 8px 0; }
+    .muted { color: var(--muted); }
+
+    .decision {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 15px;
+      align-items: start;
+      padding: 18px;
+      margin-top: 18px;
+      border-radius: 15px;
+      background: var(--green-soft);
+      color: #0c5d46;
+    }
+
+    .decision-mark {
+      display: grid;
+      width: 32px;
+      height: 32px;
+      place-items: center;
+      color: white;
+      background: var(--green);
+      border-radius: 50%;
+      font-weight: 900;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .card {
+      padding: 18px;
+      border: 1px solid var(--line);
+      background: var(--surface-strong);
+      border-radius: 15px;
+    }
+
+    .card h3 { margin-top: 0; }
+    .card p:last-child { margin-bottom: 0; }
+
+    .tag {
+      display: inline-block;
+      margin-bottom: 10px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 750;
+      letter-spacing: 0.03em;
+    }
+
+    .tag.blue { color: var(--blue); background: var(--blue-soft); }
+    .tag.green { color: var(--green); background: var(--green-soft); }
+    .tag.amber { color: var(--amber); background: var(--amber-soft); }
+    .tag.red { color: var(--red); background: var(--red-soft); }
+    .tag.violet { color: var(--violet); background: var(--violet-soft); }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-top: 22px;
+      align-items: stretch;
+    }
+
+    .flow-step {
+      position: relative;
+      padding: 16px 12px;
+      text-align: center;
+      background: var(--blue-soft);
+      border-radius: 13px;
+      color: #17499f;
+      font-size: 0.86rem;
+      font-weight: 680;
+    }
+
+    .flow-step:not(:last-child)::after {
+      content: "›";
+      position: absolute;
+      z-index: 2;
+      right: -9px;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      margin-top: -9px;
+      color: var(--blue);
+      background: var(--surface-strong);
+      border-radius: 50%;
+      line-height: 16px;
+      font-size: 1.2rem;
+    }
+
+    table {
+      width: 100%;
+      margin-top: 18px;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      padding: 12px 10px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+    }
+
+    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    ul, ol { padding-left: 1.25rem; }
+    li + li { margin-top: 7px; }
+
+    .phase-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 18px;
+    }
+
+    .phase {
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: var(--blue-soft);
+      color: #17499f;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .phase.action { color: var(--red); background: var(--red-soft); }
+    .phase.done { color: var(--green); background: var(--green-soft); }
+
+    .callout {
+      padding: 16px 18px;
+      margin-top: 18px;
+      color: #744407;
+      background: var(--amber-soft);
+      border-left: 4px solid #e09a22;
+      border-radius: 0 12px 12px 0;
+    }
+
+    .roadmap {
+      display: grid;
+      gap: 11px;
+      margin-top: 18px;
+    }
+
+    .roadmap-item {
+      display: grid;
+      grid-template-columns: 88px 1fr auto;
+      gap: 15px;
+      align-items: center;
+      padding: 15px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface-strong);
+    }
+
+    .roadmap-item strong:first-child { color: var(--blue); }
+    .duration { color: var(--muted); white-space: nowrap; font-size: 0.86rem; }
+
+    footer {
+      padding: 16px 4px 0;
+      color: var(--muted);
+      text-align: center;
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+      nav { position: static; }
+      nav div { display: flex; flex-wrap: wrap; gap: 2px; }
+      .flow { grid-template-columns: 1fr; }
+      .flow-step:not(:last-child)::after { content: "⌄"; top: auto; right: 50%; bottom: -10px; margin-right: -9px; }
+    }
+
+    @media (max-width: 620px) {
+      .shell { width: min(100% - 20px, 1160px); padding-top: 10px; }
+      .hero { border-radius: 20px; }
+      .grid { grid-template-columns: 1fr; }
+      .roadmap-item { grid-template-columns: 1fr; gap: 4px; }
+      table { display: block; overflow-x: auto; }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1421;
+        --surface: rgba(20, 29, 45, 0.92);
+        --surface-strong: #172236;
+        --text: #edf2fb;
+        --muted: #a8b4c8;
+        --line: #2c3a51;
+        --blue: #80a8ff;
+        --blue-soft: #1b3158;
+        --green: #6bd6b3;
+        --green-soft: #123d34;
+        --amber: #f4bc62;
+        --amber-soft: #493417;
+        --red: #ff948d;
+        --red-soft: #4c2427;
+        --violet: #bda3ff;
+        --violet-soft: #312653;
+        --shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
+      }
+      .decision { color: #b8f4dc; }
+      .flow-step, .phase { color: #bad0ff; }
+      .callout { color: #ffdda3; }
+      nav a:hover { color: #b8ceff; }
+    }
+
+    @media print {
+      body { background: white; color: #111; }
+      .shell { width: 100%; padding: 0; }
+      .hero { color: white; box-shadow: none; }
+      .layout { display: block; }
+      nav { display: none; }
+      section { break-inside: avoid; box-shadow: none; backdrop-filter: none; }
+      a { color: #17499f; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="hero">
+      <p class="eyebrow">CCNotify · podsumowanie analizy</p>
+      <h1>Natywna aplikacja iOS z Live Activities</h1>
+      <p class="lead">Plan zastąpienia PWA aplikacją SwiftUI, która pokazuje bieżący postęp sesji Claude Code w aplikacji, na ekranie blokady i w Dynamic Island.</p>
+      <div class="hero-meta">
+        <span class="pill">Rekomendacja: SwiftUI</span>
+        <span class="pill">Minimum: iOS 17.2</span>
+        <span class="pill">Transport: APNs</span>
+        <span class="pill">Weryfikacja: 7 lipca 2026</span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav aria-label="Spis treści">
+        <strong>Na tej stronie</strong>
+        <div>
+          <a href="#werdykt">Werdykt</a>
+          <a href="#dzialanie">Jak to działa</a>
+          <a href="#stany">Stany sesji</a>
+          <a href="#ux">UI i Live Activities</a>
+          <a href="#konto">Konto Apple</a>
+          <a href="#ue">Dystrybucja w UE</a>
+          <a href="#roadmap">Roadmapa</a>
+          <a href="#ryzyka">Ryzyka</a>
+          <a href="#zrodla">Źródła</a>
+        </div>
+      </nav>
+
+      <main>
+        <section id="werdykt">
+          <span class="tag green">Rekomendacja</span>
+          <h2>SwiftUI + ActivityKit + obecny relay rozbudowany o APNs</h2>
+          <p class="muted">Natywny Swift jest wyraźnie lepszym wyborem niż React Native, ponieważ najważniejsze funkcje produktu i tak wymagają natywnego rozszerzenia WidgetKit i ActivityKit.</p>
+          <div class="decision">
+            <span class="decision-mark">✓</span>
+            <div><strong>Budować natywnie.</strong> Zachować aplikacje desktopowe i mechanizm parowania, rozbudować hooki oraz relay, a PWA pozostawić jako fallback na czas migracji.</div>
+          </div>
+
+          <div class="grid">
+            <article class="card">
+              <span class="tag blue">Już istnieje</span>
+              <h3>Dobra baza desktopowa</h3>
+              <p>CCNotify już odbiera <code>session_id</code>, zna katalog projektu, działa na macOS/Windows/WSL i potrafi bezpiecznie sparować telefon.</p>
+            </article>
+            <article class="card">
+              <span class="tag amber">Do zmiany</span>
+              <h3>Stan zamiast pojedynczych alertów</h3>
+              <p>Obecny relay przekazuje tylko <code>permission_prompt</code> i <code>idle_prompt</code>. Potrzebny jest model sesji, historia faz i identyfikacja przebiegów.</p>
+            </article>
+            <article class="card">
+              <span class="tag violet">Kluczowa decyzja</span>
+              <h3>Dwa identyfikatory</h3>
+              <p><code>sessionId</code> identyfikuje rozmowę Claude, a osobny <code>runId</code> jeden przebieg od promptu do zakończenia odpowiedzi.</p>
+            </article>
+            <article class="card">
+              <span class="tag red">Wymaganie</span>
+              <h3>APNs dla pracy w tle</h3>
+              <p>Bez APNs zamknięta aplikacja nie odbierze niezawodnie zdarzenia z komputera. Sam WebSocket lub połączenie LAN nie wystarczy.</p>
+            </article>
+          </div>
+        </section>
+
+        <section id="dzialanie">
+          <span class="tag blue">Architektura</span>
+          <h2>Docelowy przepływ</h2>
+          <p class="muted">Komputer interpretuje hooki i wysyła tylko bezpieczne metadane. Relay zapisuje stan oraz komunikuje się z systemową usługą Apple.</p>
+          <div class="flow" aria-label="Przepływ danych">
+            <div class="flow-step">Claude Code<br>hooki</div>
+            <div class="flow-step">CCNotify Desktop<br>mapper faz</div>
+            <div class="flow-step">Relay API<br>stan sesji</div>
+            <div class="flow-step">APNs<br>push</div>
+            <div class="flow-step">iPhone<br>Live Activity</div>
+          </div>
+
+          <h3>Podział odpowiedzialności</h3>
+          <table>
+            <thead><tr><th>Komponent</th><th>Odpowiedzialność</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Desktop</strong></td><td>Odbiera dodatkowe hooki, wylicza fazę, generuje <code>runId</code> i numer sekwencji, agreguje powtarzające się zdarzenia.</td></tr>
+              <tr><td><strong>Relay</strong></td><td>Weryfikuje tokeny, utrzymuje snapshot i krótką historię, pilnuje kolejności, wysyła start/update/end do APNs.</td></tr>
+              <tr><td><strong>Aplikacja iOS</strong></td><td>Parowanie, lista sesji, cache offline, preferencje alertów, rejestracja i rotacja tokenów APNs.</td></tr>
+              <tr><td><strong>Widget extension</strong></td><td>Renderowanie ekranu blokady i Dynamic Island. Nie wykonuje połączeń sieciowych i nie zawiera sekretów.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="stany">
+          <span class="tag violet">Model domenowy</span>
+          <h2>Jak rozpoznać postęp sesji</h2>
+          <p>Same powiadomienia Claude Code nie mówią, czy trwa analiza albo implementacja. CCNotify musi zainstalować dodatkowe hooki i wyliczać fazę z rodzaju wykonywanego narzędzia.</p>
+          <div class="phase-list" aria-label="Proponowane fazy">
+            <span class="phase">Trwa analiza</span>
+            <span class="phase">Trwa implementacja</span>
+            <span class="phase">Trwa weryfikacja</span>
+            <span class="phase action">Potrzebne działanie</span>
+            <span class="phase">Czeka na odpowiedź</span>
+            <span class="phase done">Aktywność zakończona</span>
+          </div>
+
+          <table>
+            <thead><tr><th>Sygnał</th><th>Wnioskowana faza</th></tr></thead>
+            <tbody>
+              <tr><td><code>UserPromptSubmit</code></td><td>Nowy <code>runId</code>, „Trwa analiza”</td></tr>
+              <tr><td>Read / Grep / Glob / WebSearch</td><td>„Trwa analiza”</td></tr>
+              <tr><td>Edit / Write / NotebookEdit</td><td>„Trwa implementacja”</td></tr>
+              <tr><td>test / build / lint / typecheck</td><td>„Trwa weryfikacja”</td></tr>
+              <tr><td><code>PermissionRequest</code></td><td>„Potrzebne działanie”</td></tr>
+              <tr><td><code>Stop</code></td><td>Koniec bieżącej odpowiedzi, nie całej rozmowy</td></tr>
+            </tbody>
+          </table>
+          <div class="callout"><strong>Ważne:</strong> analiza kontra implementacja jest heurystyką. Bezpieczniejszym fallbackiem dla niejednoznacznych komend jest neutralne „Claude pracuje”. Do chmury nie należy wysyłać surowych komend ani wejścia narzędzi.</div>
+        </section>
+
+        <section id="ux">
+          <span class="tag blue">Doświadczenie użytkownika</span>
+          <h2>Live Activity do szybkiego podglądu, aplikacja do zarządzania</h2>
+          <div class="grid">
+            <article class="card">
+              <h3>Dynamic Island</h3>
+              <p>Zwarta ikona fazy, skrócona nazwa projektu i czas. Po rozwinięciu: komputer, komunikat oraz dokładny status.</p>
+            </article>
+            <article class="card">
+              <h3>Ekran blokady</h3>
+              <p>Pełna karta sesji z projektem, fazą, czasem trwania i wyraźnym stanem wymagającym działania.</p>
+            </article>
+            <article class="card">
+              <h3>Ekran główny aplikacji</h3>
+              <p>Wszystkie aktywne i ostatnie sesje. „Potrzebne działanie” zawsze na górze, plus stan komputera i świeżość danych.</p>
+            </article>
+            <article class="card">
+              <h3>Szczegół sesji</h3>
+              <p>Oś faz, skrócony identyfikator, projekt, komputer, możliwość wyciszenia i diagnostyka nieaktualnych danych.</p>
+            </article>
+          </div>
+
+          <h3>Ograniczenia Live Activities</h3>
+          <ul>
+            <li>aktywna faza trwa maksymalnie 8 godzin; finalna karta może pozostać na ekranie blokady do kolejnych 4 godzin;</li>
+            <li>payload statyczny i dynamiczny musi zmieścić się łącznie w 4 KB;</li>
+            <li>użytkownik może wyłączyć Live Activities lub częste aktualizacje;</li>
+            <li>system sam decyduje, które aktywności pokazać przy wielu równoległych sesjach;</li>
+            <li>pełna historia należy do aplikacji — Live Activity jest tylko bieżącym skrótem.</li>
+          </ul>
+        </section>
+
+        <section id="konto">
+          <span class="tag amber">Apple Developer</span>
+          <h2>Co da się zrobić bez płatnego konta</h2>
+          <table>
+            <thead><tr><th>Obszar</th><th>Bezpłatny Personal Team</th><th>Płatny program</th></tr></thead>
+            <tbody>
+              <tr><td>SwiftUI i UI aplikacji</td><td>Tak</td><td>Tak</td></tr>
+              <tr><td>Instalacja na własnym iPhonie przez Xcode</td><td>Tak, profil na 7 dni</td><td>Tak</td></tr>
+              <tr><td>Lokalny start/update/end Live Activity</td><td>Tak</td><td>Tak</td></tr>
+              <tr><td>Zdalny push-to-start i aktualizacje w tle</td><td><strong>Nie</strong></td><td>Tak, przez APNs</td></tr>
+              <tr><td>Zwykłe zdalne powiadomienia</td><td><strong>Nie</strong></td><td>Tak</td></tr>
+              <tr><td>TestFlight / App Store</td><td><strong>Nie</strong></td><td>Tak</td></tr>
+            </tbody>
+          </table>
+          <p class="muted">Personal Team: do 10 App IDs, 3 urządzeń i 3 aplikacji na urządzenie; provisioning wygasa po 7 dniach. Telefon nie musi być stale podłączony, ale aplikację trzeba okresowo ponownie zbudować i zainstalować.</p>
+          <div class="decision">
+            <span class="decision-mark">→</span>
+            <div><strong>Najlepsza kolejność:</strong> najpierw bezpłatny spike UI i lokalnego ActivityKit na fizycznym telefonie. Program za 99 USD rocznie wykupić przed etapem APNs.</div>
+          </div>
+        </section>
+
+        <section id="ue">
+          <span class="tag red">Dystrybucja w UE</span>
+          <h2>Alternatywne sklepy nie eliminują konta Apple</h2>
+          <p>Zmiany unijne pozwalają korzystać z alternatywnych marketplace'ów i Web Distribution, ale aplikacja nadal musi być podpisana, powiązana z App Store Connect i przejść Notarization lub App Review.</p>
+          <div class="grid">
+            <article class="card">
+              <h3>Istniejący marketplace</h3>
+              <p>Nadal wymaga członkostwa w Apple Developer Program oraz umowy z operatorem marketplace'u.</p>
+            </article>
+            <article class="card">
+              <h3>Web Distribution</h3>
+              <p>Wymaga organizacji z UE, co najmniej 2 lat członkostwa oraz aplikacji z ponad 1 mln pierwszych instalacji rocznie w UE.</p>
+            </article>
+          </div>
+          <div class="callout"><strong>Rekomendacja:</strong> Personal Team do spike'a, TestFlight do bety, a App Store lub dystrybucja unlisted do wydania. Dla nowego, małego projektu Web Distribution nie jest praktyczną ścieżką.</div>
+        </section>
+
+        <section id="roadmap">
+          <span class="tag green">Plan realizacji</span>
+          <h2>Roadmapa MVP</h2>
+          <div class="roadmap">
+            <div class="roadmap-item"><strong>Etap 0</strong><span>SwiftUI, fixture gallery, lokalne Live Activities na iPhonie</span><span class="duration">3–5 dni</span></div>
+            <div class="roadmap-item"><strong>Etap 1</strong><span>Rozszerzone hooki, mapper faz, <code>runId</code>, deduplikacja</span><span class="duration">4–7 dni</span></div>
+            <div class="roadmap-item"><strong>Etap 2</strong><span>Relay v1, snapshots, historia, osobne tokeny desktop/iOS</span><span class="duration">5–8 dni</span></div>
+            <div class="roadmap-item"><strong>Etap 3</strong><span>APNs, push-to-start, update/end i zwykłe powiadomienia</span><span class="duration">5–8 dni</span></div>
+            <div class="roadmap-item"><strong>Etap 4</strong><span>Produktowe UI, offline, dostępność, TestFlight i release</span><span class="duration">8–13 dni</span></div>
+          </div>
+          <p><strong>Łączna estymacja:</strong> około 25–41 dni roboczych dla jednej doświadczonej osoby.</p>
+        </section>
+
+        <section id="ryzyka">
+          <span class="tag amber">Ryzyka</span>
+          <h2>Najważniejsze rzeczy do kontrolowania</h2>
+          <table>
+            <thead><tr><th>Ryzyko</th><th>Odpowiedź projektowa</th></tr></thead>
+            <tbody>
+              <tr><td>Nieprecyzyjna faza pracy</td><td>Testowalny mapper, neutralny fallback i brak surowych danych w chmurze.</td></tr>
+              <tr><td>Throttling APNs</td><td>Wysyłanie tylko zmian faz, debounce oraz priorytet 10 wyłącznie dla ważnych alertów.</td></tr>
+              <tr><td>Spóźnione zdarzenia</td><td><code>runId</code>, monotoniczne <code>sequence</code>, timestamp i terminalność zakończonego przebiegu.</td></tr>
+              <tr><td>Wiele równoległych sesji</td><td>Relevance score dla systemu i kompletna lista w aplikacji.</td></tr>
+              <tr><td>Brak dostępu App Review do komputera</td><td>Tryb demonstracyjny oraz kompletne instrukcje dla recenzenta.</td></tr>
+              <tr><td>Podwójne alerty PWA/native</td><td>Relay zna typ klienta i po migracji wyłącza Web Push dla danego urządzenia.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="zrodla">
+          <span class="tag blue">Materiały</span>
+          <h2>Pełna analiza i źródła</h2>
+          <p>Rozwinięcie architektury, kontrakty API, model bezpieczeństwa, testy i backlog znajdują się w dokumencie <a href="IOS_NATIVE_APP_ANALYSIS.md">IOS_NATIVE_APP_ANALYSIS.md</a>.</p>
+          <ul>
+            <li><a href="https://developer.apple.com/documentation/ActivityKit">ActivityKit — Apple</a></li>
+            <li><a href="https://developer.apple.com/documentation/ActivityKit/starting-and-updating-live-activities-with-activitykit-push-notifications">ActivityKit push notifications — Apple</a></li>
+            <li><a href="https://developer.apple.com/help/account/basics/about-your-developer-account/">Personal Team i limity konta — Apple</a></li>
+            <li><a href="https://developer.apple.com/support/web-distribution-eu/">Web Distribution w UE — Apple</a></li>
+            <li><a href="https://code.claude.com/docs/en/hooks">Hooks reference — Claude Code</a></li>
+          </ul>
+        </section>
+      </main>
+    </div>
+
+    <footer>CCNotify · podsumowanie materiału implementacyjnego · 7 lipca 2026</footer>
+  </div>
+</body>
+</html>
