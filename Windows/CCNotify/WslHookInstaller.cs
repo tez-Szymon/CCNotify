@@ -5,9 +5,12 @@ using CCNotify.Core;
 
 namespace CCNotify.Windows;
 
-internal sealed record WslOperationResult(IReadOnlyList<string> Succeeded, IReadOnlyList<string> Failed)
+internal sealed record WslOperationResult(
+    IReadOnlyList<string> Succeeded,
+    IReadOnlyList<string> Failed,
+    IReadOnlyList<string> Skipped)
 {
-    internal bool HasTargets => Succeeded.Count + Failed.Count > 0;
+    internal bool HasTargets => Succeeded.Count + Failed.Count + Skipped.Count > 0;
     internal bool IsSuccess => Failed.Count == 0;
 
     internal string Describe(string action)
@@ -15,13 +18,23 @@ internal sealed record WslOperationResult(IReadOnlyList<string> Succeeded, IRead
         if (!HasTargets) return "No installed WSL distributions were found.";
         var message = $"{action} {Succeeded.Count} WSL provider integration(s).";
         if (Failed.Count > 0) message += $" Failed: {string.Join(", ", Failed)}.";
+        if (Skipped.Count > 0) message += $" Not detected: {string.Join(", ", Skipped)}.";
         return message;
     }
 }
 
+internal sealed record WslProviderStatus(
+    string Distribution,
+    string Provider,
+    string DisplayName,
+    bool Detected,
+    bool Configured,
+    bool InteropEnabled);
+
 internal sealed class WslHookInstaller
 {
     private const string ReadHomeScript = "printf '%s' \"$HOME\"";
+    private const string TestInteropScript = "test -e /proc/sys/fs/binfmt_misc/WSLInterop";
     private const string WriteBridgeScript =
         "set -eu; umask 077; d=\"$HOME/.local/bin\"; f=\"$d/ccnotify-wsl-hook\"; mkdir -p \"$d\"; " +
         "t=\"$d/.ccnotify-wsl-hook-$$.tmp\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; chmod 700 \"$t\"; mv \"$t\" \"$f\"; trap - EXIT";
@@ -56,16 +69,57 @@ internal sealed class WslHookInstaller
     internal async Task<WslOperationResult> UninstallAsync()
         => await ChangeAllAsync(null, install: false);
 
+    internal async Task<IReadOnlyList<WslProviderStatus>> GetProviderStatusesAsync()
+    {
+        var statuses = new List<WslProviderStatus>();
+        foreach (var distribution in await GetDistributionsAsync())
+        {
+            var interop = await RunInDistributionAsync(distribution, TestInteropScript);
+            foreach (var adapter in registry.Adapters)
+            {
+                var detected = await RunInDistributionAsync(distribution, adapter.DetectionScript);
+                var configuration = await RunInDistributionAsync(distribution, adapter.ReadConfigurationScript);
+                statuses.Add(new WslProviderStatus(
+                    distribution, adapter.Id, adapter.DisplayName,
+                    detected.ExitCode == 0,
+                    configuration.ExitCode == 0 && adapter.IsInstalled(configuration.Output),
+                    interop.ExitCode == 0));
+            }
+        }
+        return statuses;
+    }
+
     private async Task<WslOperationResult> ChangeAllAsync(string? windowsExecutablePath, bool install)
     {
         IReadOnlyList<string> distributions;
         try { distributions = await GetDistributionsAsync(); }
-        catch (Win32Exception) { return new([], []); }
+        catch (Win32Exception) { return new([], [], []); }
 
         var succeeded = new List<string>();
         var failed = new List<string>();
+        var skipped = new List<string>();
         foreach (var distribution in distributions)
         {
+            IReadOnlyList<IWslProviderAdapter> selected = registry.Adapters;
+            if (install)
+            {
+                var detected = new List<IWslProviderAdapter>();
+                foreach (var adapter in registry.Adapters)
+                {
+                    var detection = await RunInDistributionAsync(distribution, adapter.DetectionScript);
+                    if (detection.ExitCode == 0) detected.Add(adapter);
+                    else skipped.Add($"{distribution}/{adapter.Id}");
+                }
+                selected = detected;
+                if (selected.Count == 0) continue;
+                var interop = await RunInDistributionAsync(distribution, TestInteropScript);
+                if (interop.ExitCode != 0)
+                {
+                    failed.AddRange(selected.Select(adapter => $"{distribution}/{adapter.Id} (interop disabled)"));
+                    continue;
+                }
+            }
+
             WslBridgeContext? bridge = null;
             if (install)
             {
@@ -85,12 +139,12 @@ internal sealed class WslHookInstaller
                 }
                 catch
                 {
-                    failed.AddRange(registry.Adapters.Select(adapter => $"{distribution}/{adapter.Id}"));
+                    failed.AddRange(selected.Select(adapter => $"{distribution}/{adapter.Id}"));
                     continue;
                 }
             }
 
-            foreach (var adapter in registry.Adapters)
+            foreach (var adapter in selected)
             {
                 var target = $"{distribution}/{adapter.Id}";
                 try
@@ -114,7 +168,7 @@ internal sealed class WslHookInstaller
             if (!install && !failed.Any(target => target.StartsWith(distribution + "/", StringComparison.OrdinalIgnoreCase)))
                 await RunInDistributionAsync(distribution, RemoveBridgeScript);
         }
-        return new(succeeded, failed);
+        return new(succeeded, failed, skipped);
     }
 
     private static async Task RequireSuccess(Task<ProcessResult> task)

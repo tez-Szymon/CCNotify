@@ -178,10 +178,17 @@ internal sealed class HelperForm : Form
     {
         try
         {
-            var distributions = await wslHookInstaller.GetDistributionsAsync();
-            wslStatus.Text = distributions.Count == 0
+            var statuses = await wslHookInstaller.GetProviderStatusesAsync();
+            var distributions = statuses.Select(status => status.Distribution)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            var detected = statuses.Count(status => status.Detected);
+            var configured = statuses.Count(status => status.Detected && status.Configured);
+            var interopDisabled = statuses.Select(status => new { status.Distribution, status.InteropEnabled })
+                .Distinct().Count(item => !item.InteropEnabled);
+            wslStatus.Text = statuses.Count == 0
                 ? "WSL: No installed distributions found"
-                : $"WSL: {distributions.Count} distribution(s) available";
+                : $"WSL: {configured}/{detected} detected adapters configured across {distributions} distribution(s)" +
+                  (interopDisabled == 0 ? "" : $"; interop disabled in {interopDisabled}");
         }
         catch { wslStatus.Text = "WSL: Not available"; }
     }
