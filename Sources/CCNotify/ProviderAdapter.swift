@@ -86,7 +86,10 @@ struct ProviderRegistry {
     }
 
     static func macOS() -> ProviderRegistry {
-        ProviderRegistry(adapters: [ClaudeProviderAdapter()])
+        ProviderRegistry(adapters: [
+            ClaudeProviderAdapter(),
+            OpenCodeProviderAdapter()
+        ])
     }
 
     var snapshots: [ProviderAdapterSnapshot] {

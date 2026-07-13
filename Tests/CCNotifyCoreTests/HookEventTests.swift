@@ -39,6 +39,37 @@ func normalizesClaudeLifecycleFixtures(fileName: String, expectedType: AgentEven
     #expect(!event.message.contains("Sensitive"))
 }
 
+@Test(arguments: [
+    ("permission-asked.json", AgentEventType.needsAction),
+    ("session-idle.json", AgentEventType.completed),
+    ("session-error.json", AgentEventType.failed)
+])
+func normalizesOpenCodeFixtures(fileName: String, expectedType: AgentEventType) throws {
+    let fixture = repositoryURL()
+        .appendingPathComponent("docs/fixtures/providers/opencode/\(fileName)")
+    let event = try #require(OpenCodeEventNormalizer.normalize(payload: Data(contentsOf: fixture)))
+
+    #expect(event.provider == .openCode)
+    #expect(event.eventType == expectedType)
+    #expect(event.projectName == "shop")
+}
+
+@Test func openCodePluginWhitelistsPayloadAndEscapesExecutablePath() throws {
+    let data = OpenCodePlugin.contents(executablePath: "/Applications/Agent Tools/CCNotify\".app")
+    let source = try #require(String(data: data, encoding: .utf8))
+
+    #expect(OpenCodePlugin.isManaged(data))
+    #expect(source.contains("session_id"))
+    #expect(!source.contains("tool_input"))
+    #expect(!source.contains("properties.error"))
+    let executableLine = try #require(source.split(separator: "\n").first {
+        $0.hasPrefix("const executable = ")
+    })
+    let literal = executableLine.dropFirst("const executable = ".count)
+    let decodedPath = try JSONDecoder().decode(String.self, from: Data(literal.utf8))
+    #expect(decodedPath == "/Applications/Agent Tools/CCNotify\".app")
+}
+
 @Test func propertyListRoundTrip() throws {
     let original = HookEvent(
         sessionID: "abc",
