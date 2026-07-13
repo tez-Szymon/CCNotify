@@ -15,6 +15,7 @@ var tests = new (string Name, Action Run)[]
     ("normalizes Codex completion", NormalizeCodexCompletion),
     ("round-trips existing Codex notify", RoundTripCodexNotify),
     ("keeps profile Codex notify untouched", PreserveProfileCodexNotify),
+    ("generates provider-neutral WSL bridge", GenerateWslBridge),
     ("parses hook payload", ParseHookPayload),
     ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
@@ -208,6 +209,17 @@ static void PreserveProfileCodexNotify()
     Assert(CodexNotifySettings.Uninstall(installed) == original, "profile config should round trip");
     AssertThrows<InvalidDataException>(() => CodexNotifySettings.Install("notify = command\n", @"C:\CCNotify.exe"),
         "unsupported top-level notify should be rejected");
+}
+
+static void GenerateWslBridge()
+{
+    var script = WslBridgeScript.Contents;
+    Assert(script.Contains(WslBridgeScript.Marker, StringComparison.Ordinal), "WSL bridge should be owned");
+    Assert(script.Contains("--provider \"$provider\"", StringComparison.Ordinal), "WSL bridge should route providers");
+    Assert(script.Contains("--distribution \"$distribution\"", StringComparison.Ordinal), "WSL bridge should pass distribution");
+    Assert(script.Contains("--linux-cwd \"$PWD\"", StringComparison.Ordinal), "WSL bridge should pass Linux cwd");
+    Assert(script.Contains("--wt-session \"$WT_SESSION\"", StringComparison.Ordinal), "WSL bridge should pass terminal session");
+    Assert(script.Contains(">/dev/null 2>&1 || true", StringComparison.Ordinal), "WSL bridge should fail open silently");
 }
 
 static string FindRepositoryRoot()

@@ -40,13 +40,16 @@ internal sealed record ProviderAdapterSnapshot(ProviderDescriptor Descriptor, bo
 internal sealed record ProviderEventContext(
     long TargetWindow,
     AgentEventSource Source,
-    string? Terminal = null)
+    string? Terminal = null,
+    string? SessionToken = null)
 {
     internal AgentEventTarget Target => new(
         Terminal,
         null,
-        TargetWindow == 0 ? null : TargetWindow.ToString(),
-        TargetWindow == 0 ? RoutingConfidence.None : RoutingConfidence.Window);
+        SessionToken ?? (TargetWindow == 0 ? null : TargetWindow.ToString()),
+        SessionToken is not null
+            ? RoutingConfidence.Session
+            : TargetWindow == 0 ? RoutingConfidence.None : RoutingConfidence.Window);
 }
 
 internal interface IProviderAdapter

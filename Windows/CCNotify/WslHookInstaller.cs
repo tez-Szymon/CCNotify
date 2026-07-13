@@ -7,13 +7,13 @@ namespace CCNotify.Windows;
 
 internal sealed record WslOperationResult(IReadOnlyList<string> Succeeded, IReadOnlyList<string> Failed)
 {
-    internal bool HasDistributions => Succeeded.Count + Failed.Count > 0;
+    internal bool HasTargets => Succeeded.Count + Failed.Count > 0;
     internal bool IsSuccess => Failed.Count == 0;
 
     internal string Describe(string action)
     {
-        if (!HasDistributions) return "No installed WSL distributions were found.";
-        var message = $"{action} in {Succeeded.Count} WSL distribution(s).";
+        if (!HasTargets) return "No installed WSL distributions were found.";
+        var message = $"{action} {Succeeded.Count} WSL provider integration(s).";
         if (Failed.Count > 0) message += $" Failed: {string.Join(", ", Failed)}.";
         return message;
     }
@@ -21,8 +21,23 @@ internal sealed record WslOperationResult(IReadOnlyList<string> Succeeded, IRead
 
 internal sealed class WslHookInstaller
 {
-    private const string ReadSettingsScript = "if [ -f \"$HOME/.claude/settings.json\" ]; then cat \"$HOME/.claude/settings.json\"; fi";
-    private const string WriteSettingsScript = "set -eu; umask 077; d=\"$HOME/.claude\"; f=\"$d/settings.json\"; b=\"$f.ccnotify-backup\"; mkdir -p \"$d\"; if [ -f \"$f\" ] && [ ! -f \"$b\" ]; then cp \"$f\" \"$b\"; fi; t=\"$d/.settings-$$.tmp\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; mv \"$t\" \"$f\"; trap - EXIT";
+    private const string ReadHomeScript = "printf '%s' \"$HOME\"";
+    private const string WriteBridgeScript =
+        "set -eu; umask 077; d=\"$HOME/.local/bin\"; f=\"$d/ccnotify-wsl-hook\"; mkdir -p \"$d\"; " +
+        "t=\"$d/.ccnotify-wsl-hook-$$.tmp\"; trap 'rm -f \"$t\"' EXIT; cat > \"$t\"; chmod 700 \"$t\"; mv \"$t\" \"$f\"; trap - EXIT";
+    private const string WriteExecutablePathScript =
+        "set -eu; umask 077; d=\"${XDG_CONFIG_HOME:-$HOME/.config}/ccnotify\"; mkdir -p \"$d\"; cat > \"$d/exe-path\"";
+    private const string WriteDistributionScript =
+        "set -eu; umask 077; d=\"${XDG_CONFIG_HOME:-$HOME/.config}/ccnotify\"; mkdir -p \"$d\"; cat > \"$d/distribution\"";
+    private const string RemoveBridgeScript =
+        "rm -f \"$HOME/.local/bin/ccnotify-wsl-hook\" " +
+        "\"${XDG_CONFIG_HOME:-$HOME/.config}/ccnotify/exe-path\" " +
+        "\"${XDG_CONFIG_HOME:-$HOME/.config}/ccnotify/distribution\"";
+    private readonly WslProviderRegistry registry;
+
+    internal WslHookInstaller() : this(WslProviderRegistry.Default()) { }
+
+    internal WslHookInstaller(WslProviderRegistry registry) => this.registry = registry;
 
     internal async Task<IReadOnlyList<string>> GetDistributionsAsync()
     {
@@ -51,34 +66,61 @@ internal sealed class WslHookInstaller
         var failed = new List<string>();
         foreach (var distribution in distributions)
         {
-            try
+            WslBridgeContext? bridge = null;
+            if (install)
             {
-                var read = await RunInDistributionAsync(distribution, ReadSettingsScript);
-                if (read.ExitCode != 0) throw new InvalidOperationException(read.Error);
-
-                string updated;
-                if (install)
+                try
                 {
+                    var home = await RunInDistributionAsync(distribution, ReadHomeScript);
+                    if (home.ExitCode != 0 || string.IsNullOrWhiteSpace(home.Output))
+                        throw new InvalidOperationException(home.Error);
                     var linuxPath = await RunWslAsync(["--distribution", distribution, "--", "wslpath", "-u", windowsExecutablePath!]);
                     if (linuxPath.ExitCode != 0 || string.IsNullOrWhiteSpace(linuxPath.Output))
                         throw new InvalidOperationException(linuxPath.Error);
-                    updated = HookSettings.InstallWsl(read.Output, linuxPath.Output.Trim());
+                    await RequireSuccess(RunInDistributionAsync(distribution, WriteBridgeScript, WslBridgeScript.Contents));
+                    await RequireSuccess(RunInDistributionAsync(distribution, WriteExecutablePathScript, linuxPath.Output.Trim() + "\n"));
+                    await RequireSuccess(RunInDistributionAsync(distribution, WriteDistributionScript, distribution + "\n"));
+                    bridge = new WslBridgeContext(
+                        home.Output.TrimEnd() + "/.local/bin/ccnotify-wsl-hook", distribution);
                 }
-                else
+                catch
                 {
-                    if (string.IsNullOrWhiteSpace(read.Output)) { succeeded.Add(distribution); continue; }
-                    updated = HookSettings.UninstallWsl(read.Output);
+                    failed.AddRange(registry.Adapters.Select(adapter => $"{distribution}/{adapter.Id}"));
+                    continue;
                 }
-
-                var write = await RunInDistributionAsync(distribution, WriteSettingsScript, updated);
-                if (write.ExitCode != 0) throw new InvalidOperationException(write.Error);
-                await RunInDistributionAsync(distribution,
-                    "rm -f \"$HOME/.local/bin/ccnotify-wsl-hook\" \"${XDG_CONFIG_HOME:-$HOME/.config}/ccnotify/exe-path\"");
-                succeeded.Add(distribution);
             }
-            catch { failed.Add(distribution); }
+
+            foreach (var adapter in registry.Adapters)
+            {
+                var target = $"{distribution}/{adapter.Id}";
+                try
+                {
+                    var read = await RunInDistributionAsync(distribution, adapter.ReadConfigurationScript);
+                    if (read.ExitCode != 0) throw new InvalidOperationException(read.Error);
+                    if (!install && string.IsNullOrWhiteSpace(read.Output))
+                    {
+                        succeeded.Add(target);
+                        continue;
+                    }
+                    var updated = install
+                        ? adapter.Install(read.Output, bridge!)
+                        : adapter.Uninstall(read.Output);
+                    await RequireSuccess(RunInDistributionAsync(
+                        distribution, adapter.WriteConfigurationScript, updated));
+                    succeeded.Add(target);
+                }
+                catch { failed.Add(target); }
+            }
+            if (!install && !failed.Any(target => target.StartsWith(distribution + "/", StringComparison.OrdinalIgnoreCase)))
+                await RunInDistributionAsync(distribution, RemoveBridgeScript);
         }
         return new(succeeded, failed);
+    }
+
+    private static async Task RequireSuccess(Task<ProcessResult> task)
+    {
+        var result = await task;
+        if (result.ExitCode != 0) throw new InvalidOperationException(result.Error);
     }
 
     private static Task<ProcessResult> RunInDistributionAsync(string distribution, string script, string? input = null)

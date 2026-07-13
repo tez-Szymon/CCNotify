@@ -20,10 +20,13 @@ internal static class HookCommand
 
         var fromWsl = arguments.Contains("--from-wsl");
         var distribution = ValueAfter("--distribution", arguments);
+        var sessionToken = ValueAfter("--wt-session", arguments);
         var source = new AgentEventSource(
             fromWsl ? AgentEnvironment.Wsl : AgentEnvironment.Windows,
             distribution);
-        var context = new ProviderEventContext(NativeMethods.GetForegroundWindow(), source);
+        var context = new ProviderEventContext(
+            NativeMethods.GetForegroundWindow(), source,
+            sessionToken is null ? null : "windows-terminal", sessionToken);
         var adapter = ProviderRegistry.Windows().Find(provider);
         var agentEvent = adapter?.Normalize(payload, context);
         if (agentEvent is null) return Finish(provider, payload, arguments);
