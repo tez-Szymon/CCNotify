@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using CCNotify.Core;
 
@@ -6,6 +7,8 @@ var tests = new (string Name, Action Run)[]
     ("decodes shared AgentEvent fixtures", DecodeSharedAgentEventFixtures),
     ("round-trips AgentEvent wire values", RoundTripAgentEvent),
     ("normalizes Claude lifecycle fixtures", NormalizeClaudeFixtures),
+    ("normalizes OpenCode fixtures", NormalizeOpenCodeFixtures),
+    ("generates privacy-safe OpenCode plugin", GenerateOpenCodePlugin),
     ("parses hook payload", ParseHookPayload),
     ("marks WSL events", ParseWslFlag),
     ("installs without replacing settings", InstallPreservesSettings),
@@ -69,6 +72,39 @@ static void NormalizeClaudeFixtures()
         Assert(!agentEvent!.Message.Contains("Sensitive", StringComparison.Ordinal),
             "content-bearing fields must not be forwarded");
     }
+}
+
+static void NormalizeOpenCodeFixtures()
+{
+    var directory = Path.Combine(FindRepositoryRoot(), "docs", "fixtures", "providers", "opencode");
+    var expected = new Dictionary<string, AgentEventType>
+    {
+        ["permission-asked.json"] = AgentEventType.NeedsAction,
+        ["session-idle.json"] = AgentEventType.Completed,
+        ["session-error.json"] = AgentEventType.Failed
+    };
+    foreach (var item in expected)
+    {
+        var agentEvent = OpenCodeEventNormalizer.Normalize(
+            File.ReadAllText(Path.Combine(directory, item.Key)),
+            new AgentEventTarget(null, null, null, RoutingConfidence.None),
+            new AgentEventSource(AgentEnvironment.Windows));
+        Assert(agentEvent?.EventType == item.Value, $"{item.Key} should normalize to {item.Value}");
+        Assert(agentEvent!.ProjectName == "shop", "project name should be normalized");
+    }
+}
+
+static void GenerateOpenCodePlugin()
+{
+    const string executable = "C:\\Program Files\\Agent Tools\\CCNotify.exe";
+    var plugin = OpenCodePlugin.Contents(executable);
+    Assert(OpenCodePlugin.IsManaged(plugin), "plugin should carry an ownership marker");
+    Assert(plugin.Contains("session_id", StringComparison.Ordinal), "plugin should emit the session ID");
+    Assert(!plugin.Contains("tool_input", StringComparison.Ordinal), "plugin should not emit tool input");
+    Assert(!plugin.Contains("properties.error", StringComparison.Ordinal), "plugin should not emit raw errors");
+    var executableLine = plugin.Split('\n').First(line => line.StartsWith("const executable = ", StringComparison.Ordinal));
+    var encoded = executableLine["const executable = ".Length..];
+    Assert(JsonSerializer.Deserialize<string>(encoded) == executable, "Windows path should be JS-safe");
 }
 
 static string FindRepositoryRoot()

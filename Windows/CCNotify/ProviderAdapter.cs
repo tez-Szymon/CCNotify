@@ -68,7 +68,8 @@ internal sealed class ProviderRegistry
     }
 
     internal static ProviderRegistry Windows() => new([
-        new ClaudeProviderAdapter()
+        new ClaudeProviderAdapter(),
+        new OpenCodeProviderAdapter()
     ]);
 
     internal IReadOnlyList<IProviderAdapter> Adapters => adapters;
