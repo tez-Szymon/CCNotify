@@ -7,7 +7,7 @@ if [ "${1:-}" = "--skip-app-build" ]; then
     SKIP_APP_BUILD=1
 fi
 VOLUME_NAME="CCNotify"
-DMG_NAME="CCNotify-0.1.0.dmg"
+DMG_NAME="CCNotify-1.0.0.dmg"
 WORK_DIR="$ROOT/.build/dmg"
 STAGING_DIR="$WORK_DIR/staging"
 MOUNT_DIR="/Volumes/$VOLUME_NAME"

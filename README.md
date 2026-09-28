@@ -49,7 +49,7 @@ To produce a self-contained installer and portable zip that do not require .NET 
 .\scripts\build-windows.ps1 -Runtime win-arm64
 ```
 
-The installer is written to `dist/CCNotify-0.2.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the Claude Code hook, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
+The installer is written to `dist/CCNotify-1.0.0-win-x64-Setup.exe` (or `win-arm64`) and the portable archive to `dist/CCNotify-win-x64.zip`. The installer performs a per-user installation without an administrator prompt, connects the Claude Code hook, creates Start Menu and uninstall entries, and can launch CCNotify at sign-in. Use `-SkipInstaller` to build only the portable zip.
 
 Release workflow artifacts contain only the self-contained installer to avoid
 shipping a second copy of the bundled .NET runtime. Local builds still create the
@@ -68,7 +68,7 @@ chmod +x scripts/*.sh scripts/*.swift
 ./scripts/build-dmg.sh
 ```
 
-The finished installer is written to `dist/CCNotify-0.1.0.dmg`. It contains the app and an Applications shortcut in a custom Finder layout.
+The finished installer is written to `dist/CCNotify-1.0.0.dmg`. It contains the app and an Applications shortcut in a custom Finder layout.
 
 The local build is ad-hoc signed. Before public distribution, sign `CCNotify.app` with an Apple Developer ID Application certificate, build the DMG, sign the DMG with the same identity, submit it to Apple notary service, and staple the notarization ticket. Without those steps, Gatekeeper may warn recipients that the developer cannot be verified.
 

@@ -15,7 +15,7 @@ status=$?
 
 if [ $status -eq 0 ]; then
     echo
-    echo "The DMG is ready at dist/CCNotify-0.1.0.dmg"
+    echo "The DMG is ready at dist/CCNotify-1.0.0.dmg"
 else
     echo
     echo "The DMG build failed (exit code $status)."
